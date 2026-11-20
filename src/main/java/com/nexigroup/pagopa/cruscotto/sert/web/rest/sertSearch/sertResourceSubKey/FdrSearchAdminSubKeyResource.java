@@ -9,6 +9,7 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionEventDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -43,10 +44,10 @@ import tech.jhipster.web.util.PaginationUtil;
 @RequestMapping(value = "/sub/api")
 public class FdrSearchAdminSubKeyResource {
 
-    private final FdrService fdrService;
+    private final FdrService fdrMockService;
 
-    public FdrSearchAdminSubKeyResource(FdrService fdrService) {
-        this.fdrService = fdrService;
+    public FdrSearchAdminSubKeyResource(FdrServiceMockImpl fdrMockService) {
+        this.fdrMockService = fdrMockService;
     }
 
     @GetMapping("/fdr/flows")
@@ -58,12 +59,12 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) String creditorInstitutionId,
         @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrService.searchFlows(flowId, arrivalFrom, arrivalTo, scope, creditorInstitutionId, pageable));
+        return paginatedResponse(fdrMockService.searchFlows(flowId, arrivalFrom, arrivalTo, scope, creditorInstitutionId, pageable));
     }
 
     @GetMapping("/fdr/flow-revisions/{revisionId}")
     public ResponseEntity<FlowRevisionDetailDTO> getRevision(@PathVariable UUID revisionId) {
-        return ResponseEntity.ok(fdrService.getRevision(revisionId));
+        return ResponseEntity.ok(fdrMockService.getRevision(revisionId));
     }
 
     @GetMapping("/fdr/flow-revisions/{revisionId}/payments")
@@ -76,7 +77,7 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(defaultValue = "EXACT") String matchMode,
         @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrService.searchPayments(revisionId, iuv, iur, amount, creditorInstitutionId, matchMode, pageable));
+        return paginatedResponse(fdrMockService.searchPayments(revisionId, iuv, iur, amount, creditorInstitutionId, matchMode, pageable));
     }
 
     @GetMapping("/fdr/occurrences/by-iuv")
@@ -92,7 +93,7 @@ public class FdrSearchAdminSubKeyResource {
         FdrSearchedBy searchedBy = flowId != null
             ? FdrSearchedBy.IUV_AND_FLOW_ID
             : creditorInstitutionId != null ? FdrSearchedBy.IUV_AND_CREDITOR_INSTITUTION : FdrSearchedBy.IUV;
-        return paginatedResponse(fdrService.searchOccurrences(searchedBy, iuv, flowId, creditorInstitutionId, arrivalFrom, arrivalTo, scope, pageable));
+        return paginatedResponse(fdrMockService.searchOccurrences(searchedBy, iuv, flowId, creditorInstitutionId, arrivalFrom, arrivalTo, scope, pageable));
     }
 
     @GetMapping("/fdr/occurrences/by-iur")
@@ -105,7 +106,7 @@ public class FdrSearchAdminSubKeyResource {
         @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
         return paginatedResponse(
-            fdrService.searchOccurrences(FdrSearchedBy.IUR, iur, null, creditorInstitutionId, arrivalFrom, arrivalTo, scope, pageable)
+            fdrMockService.searchOccurrences(FdrSearchedBy.IUR, iur, null, creditorInstitutionId, arrivalFrom, arrivalTo, scope, pageable)
         );
     }
 
@@ -115,7 +116,7 @@ public class FdrSearchAdminSubKeyResource {
         @Valid @RequestBody ReingestionRequest request
     ) {
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-            .body(fdrService.createReingestion(idempotencyKey, request.arrivalDates(), request.reason()));
+            .body(fdrMockService.createReingestion(idempotencyKey, request.arrivalDates(), request.reason()));
     }
 
     @GetMapping("/admin/fdr/reingestions")
@@ -123,12 +124,12 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) String status,
         @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrService.listReingestions(status, pageable));
+        return paginatedResponse(fdrMockService.listReingestions(status, pageable));
     }
 
     @GetMapping("/admin/fdr/reingestions/{requestId}")
     public ResponseEntity<ReingestionBatchDTO> getReingestion(@PathVariable UUID requestId) {
-        return ResponseEntity.ok(fdrService.getReingestion(requestId));
+        return ResponseEntity.ok(fdrMockService.getReingestion(requestId));
     }
 
     @GetMapping("/admin/fdr/ingestion-days")
@@ -138,14 +139,14 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) String status,
         @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrService.listIngestionDays(arrivalFrom, arrivalTo, status, pageable));
+        return paginatedResponse(fdrMockService.listIngestionDays(arrivalFrom, arrivalTo, status, pageable));
     }
 
     @GetMapping("/admin/fdr/ingestion-days/{arrivalDate}")
     public ResponseEntity<IngestionDayStatusDTO> getIngestionDay(
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalDate
     ) {
-        return ResponseEntity.ok(fdrService.getIngestionDay(arrivalDate));
+        return ResponseEntity.ok(fdrMockService.getIngestionDay(arrivalDate));
     }
 
     @GetMapping("/admin/fdr/ingestion-events")
@@ -156,12 +157,12 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) String eventCode,
         @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrService.searchIngestionEvents(arrivalDate, executionId, level, eventCode, pageable));
+        return paginatedResponse(fdrMockService.searchIngestionEvents(arrivalDate, executionId, level, eventCode, pageable));
     }
 
     @GetMapping(value = "/fdr/flow-revisions/{revisionId}/export", produces = "text/csv")
     public ResponseEntity<StreamingResponseBody> exportRevision(@PathVariable UUID revisionId) {
-        StreamingResponseBody body = outputStream -> fdrService.exportRevisionCsv(revisionId, outputStream);
+        StreamingResponseBody body = outputStream -> fdrMockService.exportRevisionCsv(revisionId, outputStream);
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"fdr-revision-" + revisionId + ".csv\"")
             .contentType(MediaType.parseMediaType("text/csv"))

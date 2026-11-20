@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class FdrServiceImpl implements FdrService {
+public class FdrServiceMockImpl implements FdrService {
 
     private static final UUID REVISION_1 = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
     private static final UUID REVISION_2 = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000002");
@@ -161,22 +161,22 @@ public class FdrServiceImpl implements FdrService {
         writeCsvRow(
             writer,
             java.util.Arrays.asList(
-                payment.recordId().toString(),
-                payment.revisionId().toString(),
-                payment.flowId(),
-                payment.sourceUniqueId(),
-                payment.iuv(),
-                payment.iur(),
-                payment.amount().toPlainString(),
-                payment.outcomeCode(),
-                payment.singlePaymentOutcomeTimestamp().toString(),
-                payment.idsp().toString(),
-                payment.flowDateTime().toString(),
-                payment.pspId(),
-                payment.pspIntermediaryId(),
-                payment.insertedTimestamp().toString(),
-                payment.creditorInstitutionId(),
-                payment.dateInserted().toString()
+                payment.getRecordId().toString(),
+                payment.getRevisionId().toString(),
+                payment.getFlowId(),
+                payment.getSourceUniqueId(),
+                payment.getIuv(),
+                payment.getIur(),
+                payment.getAmount().toPlainString(),
+                payment.getOutcomeCode(),
+                payment.getSinglePaymentOutcomeTimestamp().toString(),
+                payment.getIdsp().toString(),
+                payment.getFlowDateTime().toString(),
+                payment.getPspId(),
+                payment.getPspIntermediaryId(),
+                payment.getInsertedTimestamp().toString(),
+                payment.getCreditorInstitutionId(),
+                payment.getDateInserted().toString()
             )
         );
         writer.flush();
@@ -256,7 +256,7 @@ public class FdrServiceImpl implements FdrService {
             return new StoredBatch(requestFingerprint, createBatch(UUID.randomUUID(), sortedDates));
         });
         ReingestionBatchDTO response = stored.batch();
-        batchesById.putIfAbsent(response.requestId(), response);
+        batchesById.putIfAbsent(response.getRequestId(), response);
         return response;
     }
 
@@ -264,13 +264,13 @@ public class FdrServiceImpl implements FdrService {
     public Page<ReingestionBatchDTO> listReingestions(String status, Pageable pageable) {
         validatePageable(pageable);
         List<ReingestionBatchDTO> batches = new ArrayList<>(batchesById.values());
-        if (batches.stream().noneMatch(batch -> MOCK_BATCH_ID.equals(batch.requestId()))) {
+        if (batches.stream().noneMatch(batch -> MOCK_BATCH_ID.equals(batch.getRequestId()))) {
             batches.add(mockBatch());
         }
         if (status != null) {
-            batches.removeIf(batch -> !status.equals(batch.status().name()));
+            batches.removeIf(batch -> !status.equals(batch.getStatus().name()));
         }
-        batches.sort(Comparator.comparing(ReingestionBatchDTO::createdAt).reversed());
+        batches.sort(Comparator.comparing(ReingestionBatchDTO::getCreatedAt).reversed());
         return toPage(batches, pageable);
     }
 
@@ -292,8 +292,8 @@ public class FdrServiceImpl implements FdrService {
         validatePageable(pageable);
         List<IngestionDayStatusDTO> days = List.of(ingestionDay(ARRIVAL_DAY));
         List<IngestionDayStatusDTO> filtered = days.stream()
-            .filter(day -> matchesDate(day.arrivalDate(), arrivalFrom, arrivalTo))
-            .filter(day -> status == null || status.equals(day.status().name()))
+            .filter(day -> matchesDate(day.getArrivalDate(), arrivalFrom, arrivalTo))
+            .filter(day -> status == null || status.equals(day.getStatus().name()))
             .toList();
         return toPage(filtered, pageable);
     }
@@ -317,10 +317,10 @@ public class FdrServiceImpl implements FdrService {
         validatePageable(pageable);
         List<IngestionEventDTO> events = List.of(ingestionEvent());
         List<IngestionEventDTO> filtered = events.stream()
-            .filter(event -> arrivalDate == null || arrivalDate.equals(event.arrivalDate()))
-            .filter(event -> executionId == null || executionId.equals(event.executionId()))
-            .filter(event -> level == null || level.equals(event.level().name()))
-            .filter(event -> eventCode == null || eventCode.equals(event.eventCode()))
+            .filter(event -> arrivalDate == null || arrivalDate.equals(event.getArrivalDate()))
+            .filter(event -> executionId == null || executionId.equals(event.getExecutionId()))
+            .filter(event -> level == null || level.equals(event.getLevel().name()))
+            .filter(event -> eventCode == null || eventCode.equals(event.getEventCode()))
             .toList();
         return toPage(filtered, pageable);
     }
@@ -466,8 +466,8 @@ public class FdrServiceImpl implements FdrService {
     }
 
     private boolean matchesFilters(FlowRevisionSummaryDTO summary, LocalDate from, LocalDate to, String creditorInstitutionId) {
-        return matchesDate(summary.arrivalDate(), from, to) &&
-            (creditorInstitutionId == null || creditorInstitutionId.equals(summary.creditorInstitutionId()));
+        return matchesDate(summary.getArrivalDate(), from, to) &&
+            (creditorInstitutionId == null || creditorInstitutionId.equals(summary.getCreditorInstitutionId()));
     }
 
     private boolean matchesDate(LocalDate date, LocalDate from, LocalDate to) {

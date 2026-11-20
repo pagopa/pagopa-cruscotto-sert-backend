@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.nexigroup.pagopa.cruscotto.sert.security.AuthoritiesConstants;
 import com.nexigroup.pagopa.cruscotto.sert.service.FdrService;
-import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceImpl;
+import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
 import com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceJwtToken.FdrSearchAdminJwtTokenResource;
 import java.time.LocalDate;
 import java.lang.reflect.Modifier;
@@ -35,7 +35,7 @@ class FdrSearchAdminJwtTokenResourceTest {
 
     @BeforeEach
     void setUp() {
-        FdrService service = new FdrServiceImpl();
+        FdrServiceMockImpl service = new FdrServiceMockImpl();
         mockMvc = MockMvcBuilders.standaloneSetup(
             new FdrSearchAdminJwtTokenResource(service),
             new FdrSearchAdminSubKeyResource(service)

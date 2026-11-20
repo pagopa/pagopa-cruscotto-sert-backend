@@ -8,7 +8,7 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
-import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceImpl;
+import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.util.List;
@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 class FdrServiceTest {
 
-    private final FdrService service = new FdrServiceImpl();
+    private final FdrService service = new FdrServiceMockImpl();
 
     @Test
     void returnsFlowRevisionPageWithContractMetadata() {
@@ -30,8 +30,8 @@ class FdrServiceTest {
         assertThat(response.getSize()).isEqualTo(1);
         assertThat(response.getTotalElements()).isEqualTo(2);
         assertThat(response.getTotalPages()).isEqualTo(2);
-        assertThat(response.getContent().get(0).flowId()).isEqualTo("FLOW-42");
-        assertThat(response.getContent().get(0).revisionId()).isNotNull();
+        assertThat(response.getContent().get(0).getFlowId()).isEqualTo("FLOW-42");
+        assertThat(response.getContent().get(0).getRevisionId()).isNotNull();
     }
 
     @Test
@@ -64,9 +64,9 @@ class FdrServiceTest {
             PageRequest.of(0, 50)
         );
         OccurrenceResultDTO occurrence = response.getContent().get(0);
-        assertThat(occurrence.revisionNumber()).isEqualTo(1);
-        assertThat(occurrence.totalFlowRevisions()).isEqualTo(2);
-        assertThat(occurrence.flow().isLatestRevision()).isFalse();
+        assertThat(occurrence.getRevisionNumber()).isEqualTo(1);
+        assertThat(occurrence.getTotalFlowRevisions()).isEqualTo(2);
+        assertThat(occurrence.getFlow().isLatestRevision()).isFalse();
     }
 
     @Test
@@ -82,8 +82,8 @@ class FdrServiceTest {
             PageRequest.of(0, 50)
         );
         assertThat(response.getContent()).hasSize(2);
-        assertThat(response.getContent()).extracting(OccurrenceResultDTO::revisionNumber).containsExactly(2, 1);
-        assertThat(response.getContent()).allSatisfy(occurrence -> assertThat(occurrence.flow().flowId()).isEqualTo("FLOW-42"));
+        assertThat(response.getContent()).extracting(OccurrenceResultDTO::getRevisionNumber).containsExactly(2, 1);
+        assertThat(response.getContent()).allSatisfy(occurrence -> assertThat(occurrence.getFlow().getFlowId()).isEqualTo("FLOW-42"));
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         service.exportRevisionCsv(java.util.UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001"), output);
@@ -97,8 +97,8 @@ class FdrServiceTest {
         ReingestionBatchDTO first = service.createReingestion("mock-key-001", arrivalDates, "Mock request");
         ReingestionBatchDTO repeated = service.createReingestion("mock-key-001", arrivalDates, "Mock request");
 
-        assertThat(first.requestId()).isEqualTo(repeated.requestId());
-        List<LocalDate> sortedDates = first.items().stream().map(item -> item.arrivalDate()).toList();
+        assertThat(first.getRequestId()).isEqualTo(repeated.getRequestId());
+        List<LocalDate> sortedDates = first.getItems().stream().map(item -> item.getArrivalDate()).toList();
         assertThat(sortedDates).isEqualTo(List.of(LocalDate.of(2026, 11, 15), LocalDate.of(2026, 11, 16)));
         assertThatThrownBy(() -> service.createReingestion("mock-key-001", arrivalDates, "Different request"))
             .isInstanceOf(ResponseStatusException.class)
