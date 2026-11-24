@@ -1,9 +1,10 @@
 package com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.io.Serializable;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.UUID;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,16 +15,14 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class IngestionDayStatusDTO implements Serializable {
-    private LocalDate arrivalDate;
-    private FdrIngestionDayStatus status;
-    private UUID executionId;
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
+    private LocalDate businessDay;
+    private FdrAsyncStatus status;
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant startedAt;
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant completedAt;
-    private Integer flowFiles;
-    private Integer iuvFiles;
-    private Long flowRows;
-    private Long iuvRows;
-    private String errorCode;
-    private String errorMessage;
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant updatedAt;
+    private List<IngestionDatasetStatusDTO> datasets;
 }

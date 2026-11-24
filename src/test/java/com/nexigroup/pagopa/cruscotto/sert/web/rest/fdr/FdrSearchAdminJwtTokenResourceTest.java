@@ -10,7 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 import com.nexigroup.pagopa.cruscotto.sert.security.AuthoritiesConstants;
-import com.nexigroup.pagopa.cruscotto.sert.service.FdrService;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
 import com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceJwtToken.FdrSearchAdminJwtTokenResource;
 import java.time.LocalDate;
@@ -46,15 +47,27 @@ class FdrSearchAdminJwtTokenResourceTest {
 
     @Test
     void servesContractShapedSearchResponsesOnBothAuthenticationPaths() throws Exception {
-        mockMvc.perform(get("/api/fdr/flows").param("flowId", "FLOW-42").param("scope", "ALL"))
+        mockMvc.perform(get("/api/fdr/flows").param("flowId", "FLOW-42"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].flowId").value("FLOW-42"))
+            .andExpect(jsonPath("$[0].isLatestRevision").value(true))
+            .andExpect(jsonPath("$[0].dateInserted").value("2026-11-16"))
             .andExpect(header().string("X-Total-Count", "2"));
+
+        mockMvc.perform(get("/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.allDates").value("2026-11-15,2026-11-16"))
+            .andExpect(jsonPath("$.availableFilters").doesNotExist());
+
+        mockMvc.perform(get("/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/payments"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].recordId").value(8))
+            .andExpect(jsonPath("$[0].outcomeCode").value(0))
+            .andExpect(header().string("X-Total-Count", "1"));
 
         mockMvc.perform(
             get("/api/fdr/flows")
                 .param("flowId", "FLOW-42")
-                .param("scope", "ALL")
                 .param("page", "1")
                 .param("size", "1")
         )
@@ -62,9 +75,18 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(jsonPath("$[0].revisionOrdinal").value(1))
             .andExpect(header().string("X-Total-Count", "2"));
 
-        mockMvc.perform(get("/sub/api/fdr/occurrences/by-iuv").param("iuv", "IUV-42").param("flowId", "FLOW-42").param("scope", "ALL"))
+        mockMvc.perform(
+            get("/api/fdr/flows")
+                .param("flowId", "FLOW-42")
+                .param("size", "1")
+                .param("sort", "insertedTimestamp,asc")
+        )
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].searchedBy").value("IUV_AND_FLOW_ID"))
+            .andExpect(jsonPath("$[0].revisionOrdinal").value(1));
+
+        mockMvc.perform(get("/sub/api/fdr/occurrences/by-iuv").param("iuv", "IUV-42"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].searchedBy").value("IUV"))
             .andExpect(jsonPath("$[0].searchedValue").value("IUV-42"))
             .andExpect(jsonPath("$[0].revisionNumber").value(2))
             .andExpect(jsonPath("$[0].totalFlowRevisions").value(2))
@@ -77,75 +99,115 @@ class FdrSearchAdminJwtTokenResourceTest {
             post("/api/admin/fdr/reingestions")
                 .header("Idempotency-Key", "mock-key-001")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"arrivalDates\":[\"2026-11-15\"],\"reason\":\"Mock request\"}")
+                .content("{\"businessDays\":[\"2026-11-15\"],\"reason\":\"Mock request\"}")
         )
             .andExpect(status().isAccepted())
-            .andExpect(jsonPath("$.status").value("ACCEPTED"))
-            .andExpect(jsonPath("$.items[0].sequence").value(1));
+            .andExpect(jsonPath("$.status").value("PENDING"))
+            .andExpect(jsonPath("$.items[0].businessDay").value("2026-11-15"))
+            .andExpect(jsonPath("$.items[0].datasets.length()").value(2));
     }
 
     @Test
-    void exposesAllJwtApiOperationsOnSubscriptionKeyResource() {
-        var jwtOperations = Arrays.stream(FdrSearchAdminJwtTokenResource.class.getDeclaredMethods())
-            .filter(method -> Modifier.isPublic(method.getModifiers()))
-            .map(java.lang.reflect.Method::getName)
-            .collect(Collectors.toSet());
+    void exposesSearchAndIngestionOperationsOnSubscriptionKeyResource() {
         var subKeyOperations = Arrays.stream(FdrSearchAdminSubKeyResource.class.getDeclaredMethods())
             .filter(method -> Modifier.isPublic(method.getModifiers()))
             .map(java.lang.reflect.Method::getName)
             .collect(Collectors.toSet());
 
-        assertThat(subKeyOperations).containsExactlyInAnyOrderElementsOf(jwtOperations);
+        assertThat(subKeyOperations).containsExactlyInAnyOrder(
+            "searchFlows",
+            "getRevision",
+            "searchPayments",
+            "searchByIuv",
+            "searchByIur",
+            "listIngestionDays",
+            "getIngestionDay",
+            "requestReingestion",
+            "listReingestions",
+            "getReingestion",
+            "searchIngestionEvents",
+            "exportRevision"
+        );
     }
 
     @Test
-    void servesAdministrativeOperationsOnSubscriptionKeyResource() throws Exception {
+    void servesAdministrativeOperationsWithJwtContractShapes() throws Exception {
         mockMvc.perform(
-            post("/sub/api/admin/fdr/reingestions")
+            post("/api/admin/fdr/reingestions")
                 .header("Idempotency-Key", "sub-key-001")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"arrivalDates\":[\"2026-11-15\"],\"reason\":\"SubKey request\"}")
+                .content("{\"businessDays\":[\"2026-11-15\"],\"reason\":\"JWT request\"}")
         )
             .andExpect(status().isAccepted())
-            .andExpect(jsonPath("$.status").value("ACCEPTED"));
+            .andExpect(jsonPath("$.status").value("PENDING"));
 
-        mockMvc.perform(get("/sub/api/admin/fdr/reingestions").param("size", "10"))
+        mockMvc.perform(get("/api/admin/fdr/reingestions").param("size", "10"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].requestId").exists())
             .andExpect(header().exists("X-Total-Count"));
 
-        mockMvc.perform(get("/sub/api/admin/fdr/ingestion-days").param("size", "10"))
+        mockMvc.perform(get("/api/admin/fdr/ingestion-days").param("size", "10"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].arrivalDate[0]").value(2026));
+            .andExpect(jsonPath("$[0].businessDay").value("2026-11-15"))
+            .andExpect(jsonPath("$[0].datasets.length()").value(2));
 
-        mockMvc.perform(get("/sub/api/admin/fdr/ingestion-days/2026-11-15"))
+        mockMvc.perform(get("/api/admin/fdr/ingestion-days/2026-11-15"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.arrivalDate[0]").value(2026));
+            .andExpect(jsonPath("$.businessDay").value("2026-11-15"));
+
+        mockMvc.perform(get("/api/admin/fdr/ingestion-events").param("size", "10"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].eventCode").value("INGESTION_COMPLETED"))
+            .andExpect(jsonPath("$[0].severity").value("INFO"))
+            .andExpect(jsonPath("$[0].eventTimestamp").value("2026-11-15T10:05:00Z"));
+
+        mockMvc.perform(get("/api/admin/fdr/reingestions/3"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.requestId").value(3));
+    }
+
+    @Test
+    void servesIngestionDayOperationsOnSubscriptionKeyResource() throws Exception {
+        mockMvc.perform(get("/sub/api/fdr/ingestion-days").param("size", "10"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].businessDay").value("2026-11-15"))
+            .andExpect(jsonPath("$[0].datasets.length()").value(2))
+            .andExpect(header().exists("X-Total-Count"));
+
+        mockMvc.perform(get("/sub/api/fdr/ingestion-days/2026-11-15"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.businessDay").value("2026-11-15"));
+    }
+
+    @Test
+    void servesReingestionAndIngestionEventOperationsOnSubscriptionKeyResource() throws Exception {
+        mockMvc.perform(
+            post("/sub/api/admin/fdr/reingestions")
+                .header("Idempotency-Key", "sub-key-001")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"businessDays\":[\"2026-11-15\"],\"reason\":\"Subscription request\"}")
+        )
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.status").value("PENDING"))
+            .andExpect(jsonPath("$.items[0].businessDay").value("2026-11-15"));
+
+        mockMvc.perform(get("/sub/api/admin/fdr/reingestions").param("status", "PENDING").param("size", "10"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].requestId").exists())
+            .andExpect(header().exists("X-Total-Count"));
+
+        mockMvc.perform(get("/sub/api/admin/fdr/reingestions/3"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.requestId").value(3));
 
         mockMvc.perform(get("/sub/api/admin/fdr/ingestion-events").param("size", "10"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].eventCode").value("INGESTION_COMPLETED"))
-            .andExpect(header().exists("X-Total-Count"));
-
-        mockMvc.perform(get("/sub/api/admin/fdr/reingestions/9b70cfa7-299b-42da-b5c8-000000000003"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.requestId").value("9b70cfa7-299b-42da-b5c8-000000000003"));
+            .andExpect(jsonPath("$[0].severity").value("INFO"));
     }
 
     @Test
-    void streamsRevisionCsvOnSubscriptionKeyResource() throws Exception {
-        var result = mockMvc.perform(get("/sub/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export"))
-            .andExpect(status().isOk())
-            .andReturn();
-
-        mockMvc.perform(asyncDispatch(result))
-            .andExpect(status().isOk())
-            .andExpect(content().contentTypeCompatibleWith("text/csv"))
-            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"recordId\",\"revisionId\"")));
-    }
-
-    @Test
-    void streamsRevisionCsvWithJwtOnlyApiAuthority() throws Exception {
+    void streamsRevisionCsvOnJwtAndSubscriptionKeyPaths() throws Exception {
         var result = mockMvc.perform(
             get("/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export")
         ).andExpect(status().isOk()).andReturn();
@@ -154,11 +216,20 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith("text/csv"))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("\"recordId\",\"revisionId\"")));
+
+        var subKeyResult = mockMvc.perform(
+            get("/sub/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export")
+        ).andExpect(status().isOk()).andReturn();
+
+        mockMvc.perform(asyncDispatch(subKeyResult))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith("text/csv"))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"recordId\",\"revisionId\"")));
     }
 
     @Test
     void protectsEveryJwtEndpointWithAnApiSpecificAuthority() throws NoSuchMethodException {
-        assertAuthority("searchFlows", String.class, LocalDate.class, LocalDate.class, String.class, String.class, Pageable.class);
+        assertAuthority("searchFlows", String.class, LocalDate.class, LocalDate.class, String.class, Pageable.class);
         assertAuthority("getRevision", java.util.UUID.class);
         assertAuthority(
             "searchPayments",
@@ -167,18 +238,17 @@ class FdrSearchAdminJwtTokenResourceTest {
             String.class,
             BigDecimal.class,
             String.class,
-            String.class,
             Pageable.class
         );
-        assertAuthority("searchByIuv", String.class, String.class, String.class, LocalDate.class, LocalDate.class, String.class, Pageable.class);
-        assertAuthority("searchByIur", String.class, LocalDate.class, LocalDate.class, String.class, String.class, Pageable.class);
+        assertAuthority("searchByIuv", String.class, LocalDate.class, LocalDate.class, Pageable.class);
+        assertAuthority("searchByIur", String.class, LocalDate.class, LocalDate.class, Pageable.class);
         assertAuthority("exportRevision", java.util.UUID.class);
-        assertAuthority("requestReingestion", String.class, FdrSearchAdminJwtTokenResource.ReingestionRequest.class);
-        assertAuthority("listReingestions", String.class, Pageable.class);
-        assertAuthority("getReingestion", java.util.UUID.class);
+        assertAuthority("requestReingestion", String.class, com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionRequestDTO.class);
+        assertAuthority("listReingestions", FdrAsyncStatus.class, Pageable.class);
+        assertAuthority("getReingestion", Long.class);
         assertAuthority("listIngestionDays", LocalDate.class, LocalDate.class, String.class, Pageable.class);
         assertAuthority("getIngestionDay", LocalDate.class);
-        assertAuthority("searchIngestionEvents", LocalDate.class, java.util.UUID.class, String.class, String.class, Pageable.class);
+        assertAuthority("searchIngestionEvents", LocalDate.class, String.class, FdrEventLevel.class, String.class, Pageable.class);
     }
 
     @Test

@@ -1,12 +1,11 @@
 package com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr;
 
 public enum FdrReingestionDayStatus {
-    REQUESTED,
-    QUEUED,
-    DELETING_PARTITIONS,
-    INGESTING,
-    VALIDATING,
+    PENDING,
+    PROCESSING,
+    WAITING_RETRY,
     COMPLETED,
+    COMPLETED_WITH_WARNING,
     FAILED,
-    CANCELLED,
+    MISSING,
 }

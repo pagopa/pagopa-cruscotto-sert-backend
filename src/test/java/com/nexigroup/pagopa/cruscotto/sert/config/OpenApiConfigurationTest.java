@@ -59,8 +59,7 @@ class OpenApiConfigurationTest {
                         LocalDate.class,
                         LocalDate.class,
                         String.class,
-                        String.class,
-                        org.springframework.data.domain.Pageable.class
+                        Pageable.class
                     ))).isTrue();
                 } catch (NoSuchMethodException exception) {
                     throw new AssertionError(exception);

@@ -1,10 +1,10 @@
 package com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr;
 
 public enum FdrAsyncStatus {
-    ACCEPTED,
-    RUNNING,
+    PENDING,
+    PROCESSING,
+    WAITING_RETRY,
     COMPLETED,
-    COMPLETED_WITH_WARNINGS,
+    COMPLETED_WITH_WARNING,
     FAILED,
-    CANCELLED,
 }

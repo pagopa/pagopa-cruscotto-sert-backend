@@ -4,17 +4,19 @@ import com.nexigroup.pagopa.cruscotto.sert.security.AuthoritiesConstants;
 import com.nexigroup.pagopa.cruscotto.sert.service.FdrService;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionEventDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionRequestDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,8 +27,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -57,14 +59,13 @@ public class FdrSearchAdminJwtTokenResource {
     @GetMapping("/fdr/flows")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_SEARCH_FLOWS + "\")")
     public ResponseEntity<List<FlowRevisionSummaryDTO>> searchFlows(
-        @RequestParam String flowId,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalFrom,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalTo,
-        @RequestParam(defaultValue = "ONLINE") String scope,
-        @RequestParam(required = false) String creditorInstitutionId,
-        @ParameterObject @PageableDefault(size = 50) Pageable pageable
+        @RequestParam @NotBlank @Size(max = 50) String flowId,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayFrom,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
+        @RequestParam(required = false) @Size(min = 1) String creditorInstitutionId,
+        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrServiceMock.searchFlows(flowId, arrivalFrom, arrivalTo, scope, creditorInstitutionId, pageable));
+        return paginatedResponse(fdrServiceMock.searchFlows(flowId, businessDayFrom, businessDayTo, creditorInstitutionId, pageable));
     }
 
     @GetMapping("/fdr/flow-revisions/{revisionId}")
@@ -80,42 +81,35 @@ public class FdrSearchAdminJwtTokenResource {
         @RequestParam(required = false) String iuv,
         @RequestParam(required = false) String iur,
         @RequestParam(required = false) BigDecimal amount,
-        @RequestParam(required = false) String creditorInstitutionId,
-        @RequestParam(defaultValue = "EXACT") String matchMode,
-        @ParameterObject @PageableDefault(size = 50) Pageable pageable
+        @RequestParam(required = false) @Size(min = 1) String creditorInstitutionId,
+        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrServiceMock.searchPayments(revisionId, iuv, iur, amount, creditorInstitutionId, matchMode, pageable));
+        return paginatedResponse(fdrServiceMock.searchPayments(revisionId, iuv, iur, amount, creditorInstitutionId, pageable));
     }
 
     @GetMapping("/fdr/occurrences/by-iuv")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_SEARCH_OCCURRENCES_BY_IUV + "\")")
     public ResponseEntity<List<OccurrenceResultDTO>> searchByIuv(
-        @RequestParam String iuv,
-        @RequestParam(required = false) @Size(max = 30) String flowId,
-        @RequestParam(required = false) String creditorInstitutionId,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalFrom,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalTo,
-        @RequestParam(defaultValue = "ONLINE") String scope,
-        @ParameterObject @PageableDefault(size = 50) Pageable pageable
+        @RequestParam @NotBlank String iuv,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayFrom,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
+        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        FdrSearchedBy searchedBy = flowId != null
-            ? FdrSearchedBy.IUV_AND_FLOW_ID
-            : creditorInstitutionId != null ? FdrSearchedBy.IUV_AND_CREDITOR_INSTITUTION : FdrSearchedBy.IUV;
-        return paginatedResponse(fdrServiceMock.searchOccurrences(searchedBy, iuv, flowId, creditorInstitutionId, arrivalFrom, arrivalTo, scope, pageable));
+        return paginatedResponse(
+            fdrServiceMock.searchOccurrences(FdrSearchedBy.IUV, iuv, businessDayFrom, businessDayTo, pageable)
+        );
     }
 
     @GetMapping("/fdr/occurrences/by-iur")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_SEARCH_OCCURRENCES_BY_IUR + "\")")
     public ResponseEntity<List<OccurrenceResultDTO>> searchByIur(
-        @RequestParam String iur,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalFrom,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalTo,
-        @RequestParam(defaultValue = "ONLINE") String scope,
-        @RequestParam(required = false) String creditorInstitutionId,
-        @ParameterObject @PageableDefault(size = 50) Pageable pageable
+        @RequestParam @NotBlank String iur,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayFrom,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
+        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
         return paginatedResponse(
-            fdrServiceMock.searchOccurrences(FdrSearchedBy.IUR, iur, null, creditorInstitutionId, arrivalFrom, arrivalTo, scope, pageable)
+            fdrServiceMock.searchOccurrences(FdrSearchedBy.IUR, iur, businessDayFrom, businessDayTo, pageable)
         );
     }
 
@@ -123,56 +117,58 @@ public class FdrSearchAdminJwtTokenResource {
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_REQUEST_REINGESTION + "\")")
     public ResponseEntity<ReingestionBatchDTO> requestReingestion(
         @RequestHeader("Idempotency-Key") String idempotencyKey,
-        @Valid @RequestBody ReingestionRequest request
+        @Valid @RequestBody ReingestionRequestDTO request
     ) {
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-            .body(fdrServiceMock.createReingestion(idempotencyKey, request.arrivalDates(), request.reason()));
+            .body(fdrServiceMock.createReingestion(idempotencyKey, request.getBusinessDays(), request.getReason()));
     }
 
     @GetMapping("/admin/fdr/reingestions")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_LIST_REINGESTIONS + "\")")
     public ResponseEntity<List<ReingestionBatchDTO>> listReingestions(
-        @RequestParam(required = false) String status,
-        @ParameterObject @PageableDefault(size = 50) Pageable pageable
+        @RequestParam(required = false) FdrAsyncStatus status,
+        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
         return paginatedResponse(fdrServiceMock.listReingestions(status, pageable));
     }
 
     @GetMapping("/admin/fdr/reingestions/{requestId}")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_GET_REINGESTION + "\")")
-    public ResponseEntity<ReingestionBatchDTO> getReingestion(@PathVariable UUID requestId) {
+    public ResponseEntity<ReingestionBatchDTO> getReingestion(@PathVariable("requestId") Long requestId) {
         return ResponseEntity.ok(fdrServiceMock.getReingestion(requestId));
     }
 
     @GetMapping("/admin/fdr/ingestion-days")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_LIST_INGESTION_DAYS + "\")")
     public ResponseEntity<List<IngestionDayStatusDTO>> listIngestionDays(
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalFrom,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalTo,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayFrom,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
         @RequestParam(required = false) String status,
-        @ParameterObject @PageableDefault(size = 50) Pageable pageable
+        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrServiceMock.listIngestionDays(arrivalFrom, arrivalTo, status, pageable));
+        return paginatedResponse(fdrServiceMock.listIngestionDays(businessDayFrom, businessDayTo, status, pageable));
     }
 
-    @GetMapping("/admin/fdr/ingestion-days/{arrivalDate}")
+    @GetMapping("/admin/fdr/ingestion-days/{businessDay}")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_GET_INGESTION_DAY + "\")")
     public ResponseEntity<IngestionDayStatusDTO> getIngestionDay(
-        @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalDate
+        @PathVariable("businessDay") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDay
     ) {
-        return ResponseEntity.ok(fdrServiceMock.getIngestionDay(arrivalDate));
+        return ResponseEntity.ok(fdrServiceMock.getIngestionDay(businessDay));
     }
 
     @GetMapping("/admin/fdr/ingestion-events")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_SEARCH_INGESTION_EVENTS + "\")")
     public ResponseEntity<List<IngestionEventDTO>> searchIngestionEvents(
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate arrivalDate,
-        @RequestParam(required = false) UUID executionId,
-        @RequestParam(required = false) String level,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDay,
+        @RequestParam(required = false) @Size(max = 100) String correlationId,
+        @RequestParam(required = false) FdrEventLevel severity,
         @RequestParam(required = false) String eventCode,
-        @ParameterObject @PageableDefault(size = 50) Pageable pageable
+        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrServiceMock.searchIngestionEvents(arrivalDate, executionId, level, eventCode, pageable));
+        return paginatedResponse(
+            fdrServiceMock.searchIngestionEvents(businessDay, correlationId, severity, eventCode, pageable)
+        );
     }
 
     @GetMapping(value = "/fdr/flow-revisions/{revisionId}/export", produces = "text/csv")
@@ -184,11 +180,6 @@ public class FdrSearchAdminJwtTokenResource {
             .contentType(MediaType.parseMediaType("text/csv"))
             .body(body);
     }
-
-    public record ReingestionRequest(
-        @NotEmpty @Size(max = 31) List<@NotNull LocalDate> arrivalDates,
-        @NotBlank @Size(min = 5, max = 1000) String reason
-    ) {}
 
     private <T> ResponseEntity<List<T>> paginatedResponse(Page<T> page) {
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);

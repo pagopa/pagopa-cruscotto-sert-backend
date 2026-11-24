@@ -2,6 +2,8 @@ package com.nexigroup.pagopa.cruscotto.sert.service;
 
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionEventDTO;
@@ -19,14 +21,7 @@ import org.springframework.data.domain.Pageable;
 
 public interface FdrService {
 
-    Page<FlowRevisionSummaryDTO> searchFlows(
-        String flowId,
-        LocalDate arrivalFrom,
-        LocalDate arrivalTo,
-        String scope,
-        String creditorInstitutionId,
-        Pageable pageable
-    );
+    Page<FlowRevisionSummaryDTO> searchFlows(String flowId, LocalDate businessDayFrom, LocalDate businessDayTo, String creditorInstitutionId, Pageable pageable);
 
     FlowRevisionDetailDTO getRevision(UUID revisionId);
 
@@ -36,32 +31,34 @@ public interface FdrService {
         String iur,
         BigDecimal amount,
         String creditorInstitutionId,
-        String matchMode,
         Pageable pageable
     );
 
     Page<OccurrenceResultDTO> searchOccurrences(
         FdrSearchedBy searchedBy,
         String searchedValue,
-        String flowId,
-        String creditorInstitutionId,
-        LocalDate arrivalFrom,
-        LocalDate arrivalTo,
-        String scope,
+        LocalDate businessDayFrom,
+        LocalDate businessDayTo,
         Pageable pageable
     );
 
     void exportRevisionCsv(UUID revisionId, OutputStream outputStream) throws IOException;
 
-    ReingestionBatchDTO createReingestion(String idempotencyKey, List<LocalDate> arrivalDates, String reason);
+    ReingestionBatchDTO createReingestion(String idempotencyKey, List<LocalDate> businessDays, String reason);
 
-    Page<ReingestionBatchDTO> listReingestions(String status, Pageable pageable);
+    Page<ReingestionBatchDTO> listReingestions(FdrAsyncStatus status, Pageable pageable);
 
-    ReingestionBatchDTO getReingestion(UUID requestId);
+    ReingestionBatchDTO getReingestion(Long requestId);
 
-    Page<IngestionDayStatusDTO> listIngestionDays(LocalDate arrivalFrom, LocalDate arrivalTo, String status, Pageable pageable);
+    Page<IngestionDayStatusDTO> listIngestionDays(LocalDate businessDayFrom, LocalDate businessDayTo, String status, Pageable pageable);
 
-    IngestionDayStatusDTO getIngestionDay(LocalDate arrivalDate);
+    IngestionDayStatusDTO getIngestionDay(LocalDate businessDay);
 
-    Page<IngestionEventDTO> searchIngestionEvents(LocalDate arrivalDate, UUID executionId, String level, String eventCode, Pageable pageable);
+    Page<IngestionEventDTO> searchIngestionEvents(
+        LocalDate businessDay,
+        String correlationId,
+        FdrEventLevel severity,
+        String eventCode,
+        Pageable pageable
+    );
 }
