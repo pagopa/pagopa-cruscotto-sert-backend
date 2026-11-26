@@ -50,8 +50,13 @@ class FdrSearchAdminJwtTokenResourceTest {
         mockMvc.perform(get("/api/fdr/flows").param("flowId", "FLOW-42"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].flowId").value("FLOW-42"))
-            .andExpect(jsonPath("$[0].isLatestRevision").value(true))
+            .andExpect(jsonPath("$[0].revisionNumber").value(2))
+            .andExpect(jsonPath("$[0].totalFlowRevisions").value(2))
             .andExpect(jsonPath("$[0].dateInserted").value("2026-11-16"))
+            .andExpect(jsonPath("$[0].insertedTimestamp").value("2026-11-16T12:30:00"))
+            .andExpect(jsonPath("$[0].sourceUniqueId").doesNotExist())
+            .andExpect(jsonPath("$[0].revisionOrdinal").doesNotExist())
+            .andExpect(jsonPath("$[0].isLatestRevision").doesNotExist())
             .andExpect(header().string("X-Total-Count", "2"));
 
         mockMvc.perform(get("/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001"))
@@ -63,6 +68,8 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].recordId").value(8))
             .andExpect(jsonPath("$[0].outcomeCode").value(0))
+            .andExpect(jsonPath("$[0].paymentOutcomeDate").value("2026-11-15T10:35:00"))
+            .andExpect(jsonPath("$[0].singlePaymentOutcomeTimestamp").doesNotExist())
             .andExpect(header().string("X-Total-Count", "1"));
 
         mockMvc.perform(
@@ -72,7 +79,7 @@ class FdrSearchAdminJwtTokenResourceTest {
                 .param("size", "1")
         )
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].revisionOrdinal").value(1))
+            .andExpect(jsonPath("$[0].revisionNumber").value(1))
             .andExpect(header().string("X-Total-Count", "2"));
 
         mockMvc.perform(
@@ -82,14 +89,16 @@ class FdrSearchAdminJwtTokenResourceTest {
                 .param("sort", "insertedTimestamp,asc")
         )
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].revisionOrdinal").value(1));
+            .andExpect(jsonPath("$[0].revisionNumber").value(1));
 
         mockMvc.perform(get("/sub/api/fdr/occurrences/by-iuv").param("iuv", "IUV-42"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].searchedBy").value("IUV"))
             .andExpect(jsonPath("$[0].searchedValue").value("IUV-42"))
-            .andExpect(jsonPath("$[0].revisionNumber").value(2))
+            .andExpect(jsonPath("$[0].flow.revisionNumber").value(2))
             .andExpect(jsonPath("$[0].totalFlowRevisions").value(2))
+            .andExpect(jsonPath("$[0].occurrenceId").doesNotExist())
+            .andExpect(jsonPath("$[0].revisionNumber").doesNotExist())
             .andExpect(header().string("X-Total-Count", "2"));
     }
 
@@ -97,13 +106,16 @@ class FdrSearchAdminJwtTokenResourceTest {
     void acceptsReingestionMockAndReturnsAcceptedBatch() throws Exception {
         mockMvc.perform(
             post("/api/admin/fdr/reingestions")
-                .header("Idempotency-Key", "mock-key-001")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"businessDays\":[\"2026-11-15\"],\"reason\":\"Mock request\"}")
+                .content("{\"businessDays\":[\"2026-11-15\"]}")
         )
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.status").value("PENDING"))
+            .andExpect(jsonPath("$.workflow").value("REINGESTION"))
+            .andExpect(jsonPath("$.updatedAt").exists())
+            .andExpect(jsonPath("$.reason").doesNotExist())
             .andExpect(jsonPath("$.items[0].businessDay").value("2026-11-15"))
+            .andExpect(jsonPath("$.items[0].sequence").doesNotExist())
             .andExpect(jsonPath("$.items[0].datasets.length()").value(2));
     }
 
@@ -134,12 +146,12 @@ class FdrSearchAdminJwtTokenResourceTest {
     void servesAdministrativeOperationsWithJwtContractShapes() throws Exception {
         mockMvc.perform(
             post("/api/admin/fdr/reingestions")
-                .header("Idempotency-Key", "sub-key-001")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"businessDays\":[\"2026-11-15\"],\"reason\":\"JWT request\"}")
+                .content("{\"businessDays\":[\"2026-11-15\"]}")
         )
             .andExpect(status().isAccepted())
-            .andExpect(jsonPath("$.status").value("PENDING"));
+            .andExpect(jsonPath("$.status").value("PENDING"))
+            .andExpect(jsonPath("$.workflow").value("REINGESTION"));
 
         mockMvc.perform(get("/api/admin/fdr/reingestions").param("size", "10"))
             .andExpect(status().isOk())
@@ -183,12 +195,12 @@ class FdrSearchAdminJwtTokenResourceTest {
     void servesReingestionAndIngestionEventOperationsOnSubscriptionKeyResource() throws Exception {
         mockMvc.perform(
             post("/sub/api/admin/fdr/reingestions")
-                .header("Idempotency-Key", "sub-key-001")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"businessDays\":[\"2026-11-15\"],\"reason\":\"Subscription request\"}")
+                .content("{\"businessDays\":[\"2026-11-15\"]}")
         )
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.status").value("PENDING"))
+            .andExpect(jsonPath("$.workflow").value("REINGESTION"))
             .andExpect(jsonPath("$.items[0].businessDay").value("2026-11-15"));
 
         mockMvc.perform(get("/sub/api/admin/fdr/reingestions").param("status", "PENDING").param("size", "10"))
@@ -229,7 +241,7 @@ class FdrSearchAdminJwtTokenResourceTest {
 
     @Test
     void protectsEveryJwtEndpointWithAnApiSpecificAuthority() throws NoSuchMethodException {
-        assertAuthority("searchFlows", String.class, LocalDate.class, LocalDate.class, String.class, Pageable.class);
+        assertAuthority("searchFlows", String.class, LocalDate.class, LocalDate.class, Pageable.class);
         assertAuthority("getRevision", java.util.UUID.class);
         assertAuthority(
             "searchPayments",
@@ -237,13 +249,12 @@ class FdrSearchAdminJwtTokenResourceTest {
             String.class,
             String.class,
             BigDecimal.class,
-            String.class,
             Pageable.class
         );
         assertAuthority("searchByIuv", String.class, LocalDate.class, LocalDate.class, Pageable.class);
         assertAuthority("searchByIur", String.class, LocalDate.class, LocalDate.class, Pageable.class);
         assertAuthority("exportRevision", java.util.UUID.class);
-        assertAuthority("requestReingestion", String.class, com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionRequestDTO.class);
+        assertAuthority("requestReingestion", com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionRequestDTO.class);
         assertAuthority("listReingestions", FdrAsyncStatus.class, Pageable.class);
         assertAuthority("getReingestion", Long.class);
         assertAuthority("listIngestionDays", LocalDate.class, LocalDate.class, String.class, Pageable.class);

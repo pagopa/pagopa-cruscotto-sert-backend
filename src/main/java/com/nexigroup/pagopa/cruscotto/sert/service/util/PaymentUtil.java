@@ -9,7 +9,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -293,6 +295,48 @@ public final class PaymentUtil {
         }
         return null;
     }
+
+    public  static  Pageable fdrConvertPageableToDBSearchFlows(Pageable pageable) {
+        Sort sort = pageable.getSort();
+        if (sort.isUnsorted()) {
+            sort = Sort.by(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("id"));
+        } else {
+            Sort mappedSort = Sort.unsorted();
+            for (Sort.Order order : sort) {
+                String property = switch (order.getProperty()) {
+                    case "revisionId" -> "uniqueId";
+                    case "flowId" -> "idFlusso";
+                    case "flowDateTime" -> "dataOraFlusso";
+                    case "settlementDate" -> "dataRegolamento";
+                    case "pspId" -> "psp";
+                    case "pspIntermediaryId" -> "intPsp";
+                    case "paymentsCount" -> "numPagamenti";
+                    case "paidAmount" -> "sommaVersata";
+                    case "creditorInstitutionId" -> "idDominio";
+                    case "revisionNumber" -> "insertedTimestamp";
+                    case "totalFlowRevisions" -> "idFlusso";
+                    case "insertedTimestamp", "dateInserted", "id" -> order.getProperty();
+                    default -> throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Unsupported flow sort property: " + order.getProperty()
+                    );
+                };
+                Sort.Order mappedOrder = new Sort.Order(order.getDirection(), property, order.getNullHandling());
+                if (order.isIgnoreCase()) {
+                    mappedOrder = mappedOrder.ignoreCase();
+                }
+                mappedSort = mappedSort.and(Sort.by(mappedOrder));
+                if ("revisionNumber".equals(order.getProperty())) {
+                    mappedSort = mappedSort.and(Sort.by(new Sort.Order(order.getDirection(), "id")));
+                }
+            }
+            sort = mappedSort;
+        }
+        return pageable.isPaged()
+            ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort)
+            : Pageable.unpaged(sort);
+    }
+
 
 }
 

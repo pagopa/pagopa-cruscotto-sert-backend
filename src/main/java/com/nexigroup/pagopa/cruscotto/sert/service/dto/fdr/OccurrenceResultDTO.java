@@ -11,11 +11,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class OccurrenceResultDTO implements Serializable {
-    private Long occurrenceId;
     private FdrSearchedBy searchedBy;
     private String searchedValue;
     private FlowRevisionSummaryDTO flow;
     private ReportedPaymentRowDTO reportedPayment;
-    private int revisionNumber;
     private int totalFlowRevisions;
 }

@@ -1,7 +1,6 @@
 package com.nexigroup.pagopa.cruscotto.sert.service.fdr;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexigroup.pagopa.cruscotto.sert.service.FdrService;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
@@ -16,7 +15,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.web.server.ResponseStatusException;
 
 class FdrServiceTest {
 
@@ -59,8 +57,8 @@ class FdrServiceTest {
             PageRequest.of(0, 50)
         );
         assertThat(response.getContent()).hasSize(2);
-        assertThat(response.getContent().get(0).getFlow().isLatestRevision()).isTrue();
-        assertThat(response.getContent().get(1).getFlow().isLatestRevision()).isFalse();
+        assertThat(response.getContent().get(0).getFlow().getRevisionNumber()).isEqualTo(2);
+        assertThat(response.getContent().get(1).getFlow().getRevisionNumber()).isEqualTo(1);
     }
 
     @Test
@@ -87,18 +85,15 @@ class FdrServiceTest {
     }
 
     @Test
-    void createsIdempotentInMemoryReingestionMocks() {
+    void createsInMemoryReingestionMocks() {
         List<LocalDate> businessDays = List.of(LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 15));
-        ReingestionBatchDTO first = service.createReingestion("mock-key-001", businessDays, "Mock request");
-        ReingestionBatchDTO repeated = service.createReingestion("mock-key-001", businessDays, "Mock request");
+        ReingestionBatchDTO first = service.createReingestion(businessDays);
 
-        assertThat(first.getRequestId()).isEqualTo(repeated.getRequestId());
         assertThat(first.getStatus()).isEqualTo(com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus.PENDING);
+        assertThat(first.getWorkflow()).isEqualTo(com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrWorkflow.REINGESTION);
         assertThat(first.getItems().get(0).getDatasets()).hasSize(2);
         List<LocalDate> sortedDates = first.getItems().stream().map(item -> item.getBusinessDay()).toList();
         assertThat(sortedDates).isEqualTo(List.of(LocalDate.of(2026, 11, 15), LocalDate.of(2026, 11, 16)));
-        assertThatThrownBy(() -> service.createReingestion("mock-key-001", businessDays, "Different request"))
-            .isInstanceOf(ResponseStatusException.class)
-            .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode().value()).isEqualTo(409));
+        assertThat(first.getUpdatedAt()).isNotNull();
     }
 }

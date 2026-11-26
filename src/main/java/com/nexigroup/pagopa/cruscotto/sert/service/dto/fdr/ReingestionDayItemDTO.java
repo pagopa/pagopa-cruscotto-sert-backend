@@ -17,8 +17,7 @@ import lombok.NoArgsConstructor;
 public class ReingestionDayItemDTO implements Serializable {
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate businessDay;
-    private int sequence;
-    private FdrReingestionDayStatus status;
+    private FdrAsyncStatus status;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant startedAt;
     @JsonFormat(shape = JsonFormat.Shape.STRING)

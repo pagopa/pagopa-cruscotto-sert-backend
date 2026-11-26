@@ -6,6 +6,7 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrDataset;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrReingestionDayStatus;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrWorkflow;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDatasetStatusDTO;
@@ -23,6 +24,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,15 +48,12 @@ public class FdrServiceMockImpl implements FdrService {
     private static final UUID REVISION_1 = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
     private static final UUID REVISION_2 = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000002");
     private static final long MOCK_BATCH_ID = 3L;
-    private static final long MOCK_OCCURRENCE_ID = 4L;
     private static final long MOCK_PAYMENT_ID = 5L;
-    private static final long MOCK_HISTORICAL_OCCURRENCE_ID = 7L;
     private static final long MOCK_HISTORICAL_PAYMENT_ID = 8L;
     private static final LocalDate BUSINESS_DAY_1 = LocalDate.of(2026, 11, 15);
     private static final LocalDate BUSINESS_DAY_2 = LocalDate.of(2026, 11, 16);
     private static final String MOCK_CREDITOR_ID = "80000000001";
 
-    private final ConcurrentMap<String, StoredBatch> batchesByKey = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, ReingestionBatchDTO> batchesById = new ConcurrentHashMap<>();
     private final AtomicLong nextBatchId = new AtomicLong(100);
 
@@ -70,8 +69,8 @@ public class FdrServiceMockImpl implements FdrService {
         validateBusinessDayRange(businessDayFrom, businessDayTo);
         validatePageable(pageable);
         List<FlowRevisionSummaryDTO> revisions = new ArrayList<>(List.of(
-            flowSummary(REVISION_2, flowId, BUSINESS_DAY_2, 2, true, MOCK_CREDITOR_ID),
-            flowSummary(REVISION_1, flowId, BUSINESS_DAY_1, 1, false, MOCK_CREDITOR_ID)
+            flowSummary(REVISION_2, flowId, BUSINESS_DAY_2, 2, MOCK_CREDITOR_ID),
+            flowSummary(REVISION_1, flowId, BUSINESS_DAY_1, 1, MOCK_CREDITOR_ID)
         ));
         revisions.removeIf(revision -> !matchesFilters(revision, businessDayFrom, businessDayTo, creditorInstitutionId));
         sortFlowRevisions(revisions, pageable.getSort());
@@ -124,8 +123,8 @@ public class FdrServiceMockImpl implements FdrService {
         validateSearchValue(searchedValue, "searchedValue");
 
         List<RevisionMock> matchingRevisions = List.of(
-            new RevisionMock(REVISION_2, BUSINESS_DAY_2, 2, true),
-            new RevisionMock(REVISION_1, BUSINESS_DAY_1, 1, false)
+            new RevisionMock(REVISION_2, BUSINESS_DAY_2, 2),
+            new RevisionMock(REVISION_1, BUSINESS_DAY_1, 1)
         );
         List<OccurrenceResultDTO> occurrences = new ArrayList<>();
         for (RevisionMock revision : matchingRevisions) {
@@ -137,7 +136,6 @@ public class FdrServiceMockImpl implements FdrService {
                 "MOCK-FLOW-001",
                 revision.businessDay(),
                 revision.ordinal(),
-                revision.latest(),
                 MOCK_CREDITOR_ID
             );
             ReportedPaymentRowDTO payment = paymentRow(
@@ -148,8 +146,15 @@ public class FdrServiceMockImpl implements FdrService {
                 new BigDecimal("12.50"),
                 MOCK_CREDITOR_ID
             );
-            long occurrenceId = revision.revisionId().equals(REVISION_1) ? MOCK_HISTORICAL_OCCURRENCE_ID : MOCK_OCCURRENCE_ID;
-            occurrences.add(new OccurrenceResultDTO(occurrenceId, searchedBy, searchedValue, flow, payment, revision.ordinal(), 2));
+            occurrences.add(
+                OccurrenceResultDTO.builder()
+                    .searchedBy(searchedBy)
+                    .searchedValue(searchedValue)
+                    .flow(flow)
+                    .reportedPayment(payment)
+                    .totalFlowRevisions(2)
+                    .build()
+            );
         }
         return toPage(occurrences, pageable);
     }
@@ -172,12 +177,11 @@ public class FdrServiceMockImpl implements FdrService {
                 "recordId",
                 "revisionId",
                 "flowId",
-                "sourceUniqueId",
                 "iuv",
                 "iur",
                 "amount",
                 "outcomeCode",
-                "singlePaymentOutcomeTimestamp",
+                "paymentOutcomeDate",
                 "idsp",
                 "flowDateTime",
                 "pspId",
@@ -193,12 +197,11 @@ public class FdrServiceMockImpl implements FdrService {
                 payment.getRecordId().toString(),
                 payment.getRevisionId().toString(),
                 payment.getFlowId(),
-                payment.getSourceUniqueId(),
                 payment.getIuv(),
                 payment.getIur(),
                 payment.getAmount().toPlainString(),
                 payment.getOutcomeCode().toString(),
-                payment.getSinglePaymentOutcomeTimestamp().toString(),
+                payment.getPaymentOutcomeDate().toString(),
                 payment.getIdsp().toString(),
                 payment.getFlowDateTime().toString(),
                 payment.getPspId(),
@@ -212,22 +215,11 @@ public class FdrServiceMockImpl implements FdrService {
     }
 
     @Override
-    public ReingestionBatchDTO createReingestion(String idempotencyKey, List<LocalDate> businessDays, String reason) {
-        validateIdempotencyKey(idempotencyKey);
-        validateReingestion(businessDays, reason);
+    public ReingestionBatchDTO createReingestion(List<LocalDate> businessDays) {
+        validateReingestion(businessDays);
         List<LocalDate> sortedBusinessDays = businessDays.stream().sorted().toList();
-        String requestFingerprint = sortedBusinessDays + "|" + reason;
-        StoredBatch stored = batchesByKey.compute(idempotencyKey, (key, existing) -> {
-            if (existing != null && !existing.fingerprint().equals(requestFingerprint)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Idempotency-Key già utilizzata per una richiesta diversa");
-            }
-            if (existing != null) {
-                return existing;
-            }
-            return new StoredBatch(requestFingerprint, createBatch(nextBatchId.incrementAndGet(), sortedBusinessDays, reason));
-        });
-        ReingestionBatchDTO response = stored.batch();
-        batchesById.putIfAbsent(response.getRequestId(), response);
+        ReingestionBatchDTO response = createBatch(nextBatchId.incrementAndGet(), sortedBusinessDays);
+        batchesById.put(response.getRequestId(), response);
         return response;
     }
 
@@ -306,34 +298,31 @@ public class FdrServiceMockImpl implements FdrService {
         String flowId,
         LocalDate businessDay,
         int ordinal,
-        boolean latest,
         String creditorInstitutionId
     ) {
-        return new FlowRevisionSummaryDTO(
-            revisionId,
-            flowId,
-            revisionId.toString(),
-            businessDay.atTime(10 + ordinal, 30).toInstant(java.time.ZoneOffset.UTC),
-            ordinal,
-            2,
-            latest,
-            businessDay.atTime(9, 0).toInstant(java.time.ZoneOffset.UTC),
-            businessDay.atStartOfDay().toInstant(java.time.ZoneOffset.UTC),
-            "MOCK-PSP-001",
-            "MOCK-INTERMEDIARY-001",
-            1L,
-            new BigDecimal("12.50"),
-            creditorInstitutionId,
-            businessDay
-        );
+        return FlowRevisionSummaryDTO.builder()
+            .revisionId(revisionId)
+            .flowId(flowId)
+            .insertedTimestamp(businessDay.atTime(10 + ordinal, 30))
+            .flowDateTime(businessDay.atTime(9, 0))
+            .settlementDate(businessDay.atStartOfDay())
+            .pspId("MOCK-PSP-001")
+            .pspIntermediaryId("MOCK-INTERMEDIARY-001")
+            .paidAmount(new BigDecimal("12.50"))
+            .creditorInstitutionId(creditorInstitutionId)
+            .dateInserted(businessDay)
+            .paymentsCount(1)
+            .revisionNumber(ordinal)
+            .totalFlowRevisions(2)
+            .build();
     }
 
     private FlowRevisionSummaryDTO summaryForRevision(UUID revisionId) {
         if (REVISION_1.equals(revisionId)) {
-            return flowSummary(REVISION_1, "MOCK-FLOW-001", BUSINESS_DAY_1, 1, false, MOCK_CREDITOR_ID);
+            return flowSummary(REVISION_1, "MOCK-FLOW-001", BUSINESS_DAY_1, 1, MOCK_CREDITOR_ID);
         }
         if (REVISION_2.equals(revisionId)) {
-            return flowSummary(REVISION_2, "MOCK-FLOW-001", BUSINESS_DAY_2, 2, true, MOCK_CREDITOR_ID);
+            return flowSummary(REVISION_2, "MOCK-FLOW-001", BUSINESS_DAY_2, 2, MOCK_CREDITOR_ID);
         }
         throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata");
     }
@@ -347,24 +336,23 @@ public class FdrServiceMockImpl implements FdrService {
         String creditorInstitutionId
     ) {
         LocalDate businessDay = revisionId.equals(REVISION_1) ? BUSINESS_DAY_1 : BUSINESS_DAY_2;
-        return new ReportedPaymentRowDTO(
-            revisionId.equals(REVISION_1) ? MOCK_HISTORICAL_PAYMENT_ID : MOCK_PAYMENT_ID,
-            revisionId,
-            flowId,
-            revisionId.toString(),
-            iuv,
-            iur,
-            amount,
-            0,
-            businessDay.atTime(10, 35).toInstant(java.time.ZoneOffset.UTC),
-            1,
-            businessDay.atTime(9, 0).toInstant(java.time.ZoneOffset.UTC),
-            "MOCK-PSP-001",
-            "MOCK-INTERMEDIARY-001",
-            businessDay.atTime(12, 30).toInstant(java.time.ZoneOffset.UTC),
-            creditorInstitutionId,
-            businessDay
-        );
+        return ReportedPaymentRowDTO.builder()
+            .recordId(revisionId.equals(REVISION_1) ? MOCK_HISTORICAL_PAYMENT_ID : MOCK_PAYMENT_ID)
+            .revisionId(revisionId)
+            .flowId(flowId)
+            .iuv(iuv)
+            .iur(iur)
+            .amount(amount)
+            .outcomeCode(0)
+            .paymentOutcomeDate(businessDay.atTime(10, 35))
+            .idsp(1)
+            .flowDateTime(businessDay.atTime(9, 0))
+            .pspId("MOCK-PSP-001")
+            .pspIntermediaryId("MOCK-INTERMEDIARY-001")
+            .insertedTimestamp(businessDay.atTime(12, 30))
+            .creditorInstitutionId(creditorInstitutionId)
+            .dateInserted(businessDay)
+            .build();
     }
 
     private void writeCsvRow(BufferedWriter writer, List<String> values) throws IOException {
@@ -380,15 +368,14 @@ public class FdrServiceMockImpl implements FdrService {
         writer.write("\r\n");
     }
 
-    private ReingestionBatchDTO createBatch(Long id, List<LocalDate> businessDays, String reason) {
+    private ReingestionBatchDTO createBatch(Long id, List<LocalDate> businessDays) {
         Instant now = Instant.now();
         List<ReingestionDayItemDTO> items = new ArrayList<>();
-        for (int index = 0; index < businessDays.size(); index++) {
+        for (LocalDate businessDay : businessDays) {
             items.add(
                 new ReingestionDayItemDTO(
-                    businessDays.get(index),
-                    index + 1,
-                    FdrReingestionDayStatus.PENDING,
+                    businessDay,
+                    FdrAsyncStatus.PENDING,
                     null,
                     null,
                     null,
@@ -397,32 +384,39 @@ public class FdrServiceMockImpl implements FdrService {
                 )
             );
         }
-        return new ReingestionBatchDTO(id, FdrAsyncStatus.PENDING, now, null, null, items, null, reason);
+        return ReingestionBatchDTO.builder()
+            .requestId(id)
+            .workflow(FdrWorkflow.REINGESTION)
+            .status(FdrAsyncStatus.PENDING)
+            .createdAt(now)
+            .items(items)
+            .updatedAt(now)
+            .build();
     }
 
     private ReingestionBatchDTO mockBatch() {
         Instant completedAt = Instant.parse("2026-11-15T10:05:00Z");
-        return new ReingestionBatchDTO(
-            MOCK_BATCH_ID,
-            FdrAsyncStatus.COMPLETED,
-            Instant.parse("2026-11-15T10:00:00Z"),
-            Instant.parse("2026-11-15T10:01:00Z"),
-            completedAt,
-            List.of(
+        return ReingestionBatchDTO.builder()
+            .requestId(MOCK_BATCH_ID)
+            .workflow(FdrWorkflow.REINGESTION)
+            .status(FdrAsyncStatus.COMPLETED)
+            .createdAt(Instant.parse("2026-11-15T10:00:00Z"))
+            .startedAt(Instant.parse("2026-11-15T10:01:00Z"))
+            .completedAt(completedAt)
+            .items(List.of(
                 new ReingestionDayItemDTO(
                     BUSINESS_DAY_1,
-                    1,
-                    FdrReingestionDayStatus.COMPLETED,
+                    FdrAsyncStatus.COMPLETED,
                     Instant.parse("2026-11-15T10:01:00Z"),
                     completedAt,
                     null,
                     null,
                     datasetStatuses(completedAt, FdrReingestionDayStatus.COMPLETED)
                 )
-            ),
-            "mock-user",
-            "Mock request"
-        );
+            ))
+            .requestedBy("mock-user")
+            .updatedAt(completedAt)
+            .build();
     }
 
     private IngestionDayStatusDTO ingestionDay(LocalDate businessDay) {
@@ -505,16 +499,14 @@ public class FdrServiceMockImpl implements FdrService {
             Comparator<FlowRevisionSummaryDTO> fieldComparator = switch (order.getProperty()) {
                 case "revisionId" -> Comparator.comparing(FlowRevisionSummaryDTO::getRevisionId);
                 case "flowId" -> Comparator.comparing(FlowRevisionSummaryDTO::getFlowId);
-                case "sourceUniqueId" -> Comparator.comparing(FlowRevisionSummaryDTO::getSourceUniqueId);
                 case "insertedTimestamp" -> Comparator.comparing(FlowRevisionSummaryDTO::getInsertedTimestamp);
-                case "revisionOrdinal" -> Comparator.comparingInt(FlowRevisionSummaryDTO::getRevisionOrdinal);
-                case "totalRevisions" -> Comparator.comparingInt(FlowRevisionSummaryDTO::getTotalRevisions);
-                case "isLatestRevision" -> Comparator.comparing(FlowRevisionSummaryDTO::isLatestRevision);
+                case "revisionNumber" -> Comparator.comparing(FlowRevisionSummaryDTO::getRevisionNumber);
+                case "totalFlowRevisions" -> Comparator.comparingInt(FlowRevisionSummaryDTO::getTotalFlowRevisions);
                 case "flowDateTime" -> Comparator.comparing(FlowRevisionSummaryDTO::getFlowDateTime);
                 case "settlementDate" -> Comparator.comparing(FlowRevisionSummaryDTO::getSettlementDate);
                 case "pspId" -> Comparator.comparing(FlowRevisionSummaryDTO::getPspId);
                 case "pspIntermediaryId" -> Comparator.comparing(FlowRevisionSummaryDTO::getPspIntermediaryId);
-                case "paymentCount" -> Comparator.comparing(FlowRevisionSummaryDTO::getPaymentCount);
+                case "paymentsCount" -> Comparator.comparing(FlowRevisionSummaryDTO::getPaymentsCount);
                 case "paidAmount" -> Comparator.comparing(FlowRevisionSummaryDTO::getPaidAmount);
                 case "creditorInstitutionId" -> Comparator.comparing(FlowRevisionSummaryDTO::getCreditorInstitutionId);
                 case "dateInserted" -> Comparator.comparing(FlowRevisionSummaryDTO::getDateInserted);
@@ -552,28 +544,15 @@ public class FdrServiceMockImpl implements FdrService {
         }
     }
 
-    private void validateIdempotencyKey(String key) {
-        if (key == null || key.length() < 8 || key.length() > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key non valida");
-        }
-    }
-
-    private void validateReingestion(List<LocalDate> businessDays, String reason) {
+    private void validateReingestion(List<LocalDate> businessDays) {
         if (
             businessDays == null ||
             businessDays.isEmpty() ||
-            businessDays.size() > 366 ||
             businessDays.stream().anyMatch(day -> day == null) ||
             businessDays.stream().distinct().count() != businessDays.size()
         ) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "businessDays deve contenere da 1 a 366 date univoche");
-        }
-        if (reason == null || reason.trim().length() < 5 || reason.length() > 255) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reason deve contenere da 5 a 255 caratteri");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "businessDays deve contenere date univoche");
         }
     }
-
-    private record StoredBatch(String fingerprint, ReingestionBatchDTO batch) {}
-
-    private record RevisionMock(UUID revisionId, LocalDate businessDay, int ordinal, boolean latest) {}
+    private record RevisionMock(UUID revisionId, LocalDate businessDay, int ordinal) {}
 }

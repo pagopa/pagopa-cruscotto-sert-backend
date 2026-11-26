@@ -1,11 +1,10 @@
 package com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.Serializable;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,22 +18,19 @@ import lombok.NoArgsConstructor;
 public class FlowRevisionSummaryDTO implements Serializable {
     private UUID revisionId;
     private String flowId;
-    private String sourceUniqueId;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
-    private Instant insertedTimestamp;
-    private int revisionOrdinal;
-    private int totalRevisions;
-    @JsonProperty("isLatestRevision")
-    private boolean isLatestRevision;
+    private LocalDateTime insertedTimestamp;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
-    private Instant flowDateTime;
+    private LocalDateTime flowDateTime;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
-    private Instant settlementDate;
+    private LocalDateTime settlementDate;
     private String pspId;
     private String pspIntermediaryId;
-    private Long paymentCount;
     private BigDecimal paidAmount;
     private String creditorInstitutionId;
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate dateInserted;
+    private Integer paymentsCount;
+    private Integer revisionNumber;
+    private int totalFlowRevisions;
 }

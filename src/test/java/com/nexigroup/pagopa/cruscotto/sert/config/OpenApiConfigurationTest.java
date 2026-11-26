@@ -58,7 +58,6 @@ class OpenApiConfigurationTest {
                         String.class,
                         LocalDate.class,
                         LocalDate.class,
-                        String.class,
                         Pageable.class
                     ))).isTrue();
                 } catch (NoSuchMethodException exception) {

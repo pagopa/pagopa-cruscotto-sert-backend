@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ReingestionBatchDTO implements Serializable {
     private Long requestId;
+    private FdrWorkflow workflow;
     private FdrAsyncStatus status;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant createdAt;
@@ -24,5 +25,6 @@ public class ReingestionBatchDTO implements Serializable {
     private Instant completedAt;
     private List<ReingestionDayItemDTO> items;
     private String requestedBy;
-    private String reason;
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private Instant updatedAt;
 }

@@ -44,7 +44,7 @@ public interface FdrService {
 
     void exportRevisionCsv(UUID revisionId, OutputStream outputStream) throws IOException;
 
-    ReingestionBatchDTO createReingestion(String idempotencyKey, List<LocalDate> businessDays, String reason);
+    ReingestionBatchDTO createReingestion(List<LocalDate> businessDays);
 
     Page<ReingestionBatchDTO> listReingestions(FdrAsyncStatus status, Pageable pageable);
 
