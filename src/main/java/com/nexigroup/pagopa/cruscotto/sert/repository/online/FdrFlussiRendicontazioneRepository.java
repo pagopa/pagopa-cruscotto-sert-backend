@@ -17,8 +17,8 @@ public interface FdrFlussiRendicontazioneRepository
         SELECT f
         FROM FdrFlussiRendicontazione f
         WHERE (:flowId IS NULL OR f.idFlusso = :flowId)
-          AND (:businessDayFrom IS NULL OR f.dateInserted >= :businessDayFrom)
-          AND (:businessDayTo IS NULL OR f.dateInserted <= :businessDayTo)
+          AND (CAST(:businessDayFrom AS date) IS NULL OR f.dateInserted >= :businessDayFrom)
+          AND (CAST(:businessDayTo AS date) IS NULL OR f.dateInserted <= :businessDayTo)
           AND (:creditorInstitutionId IS NULL OR f.idDominio = :creditorInstitutionId)
         """)
     Page<FdrFlussiRendicontazione> searchFlows(

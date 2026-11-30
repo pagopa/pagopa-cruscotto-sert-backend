@@ -11,6 +11,7 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionRequestDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceImpl;
 import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
@@ -48,8 +49,10 @@ import tech.jhipster.web.util.PaginationUtil;
 public class FdrSearchAdminSubKeyResource {
 
     private final FdrServiceMockImpl fdrMockService;
+    private final FdrServiceImpl fdrService;
 
-    public FdrSearchAdminSubKeyResource(FdrServiceMockImpl fdrMockService) {
+    public FdrSearchAdminSubKeyResource(FdrServiceImpl fdrService, FdrServiceMockImpl fdrMockService) {
+        this.fdrService = fdrService;
         this.fdrMockService = fdrMockService;
     }
 
@@ -60,7 +63,7 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrMockService.searchFlows(flowId, businessDayFrom, businessDayTo, null, pageable));
+        return paginatedResponse(fdrService.searchFlows(flowId, businessDayFrom, businessDayTo, null, pageable));
     }
 
     @GetMapping("/fdr/flow-revisions/{revisionId}")

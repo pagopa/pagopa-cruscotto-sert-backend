@@ -8,24 +8,42 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.nexigroup.pagopa.cruscotto.sert.security.AuthoritiesConstants;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceImpl;
 import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
 import com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceJwtToken.FdrSearchAdminJwtTokenResource;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceSubKey.FdrSearchAdminSubKeyResource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -33,16 +51,76 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class FdrSearchAdminJwtTokenResourceTest {
 
     private MockMvc mockMvc;
+    private FdrServiceImpl fdrService;
 
     @BeforeEach
     void setUp() {
-        FdrServiceMockImpl service = new FdrServiceMockImpl();
+        FdrServiceMockImpl mockService = new FdrServiceMockImpl();
+        fdrService = mock(FdrServiceImpl.class);
+        when(fdrService.searchFlows(
+            anyString(),
+            nullable(LocalDate.class),
+            nullable(LocalDate.class),
+            isNull(),
+            any(Pageable.class)
+        )).thenAnswer(invocation -> {
+            Pageable pageable = invocation.getArgument(4);
+            List<FlowRevisionSummaryDTO> revisions = new ArrayList<>(List.of(
+                flowSummary(2, LocalDate.of(2026, 11, 16)),
+                flowSummary(1, LocalDate.of(2026, 11, 15))
+            ));
+            Sort.Order insertedTimestampOrder = pageable.getSort().getOrderFor("insertedTimestamp");
+            if (insertedTimestampOrder != null && insertedTimestampOrder.isAscending()) {
+                java.util.Collections.reverse(revisions);
+            }
+            int start = (int) Math.min(pageable.getOffset(), revisions.size());
+            int end = (int) Math.min(pageable.getOffset() + pageable.getPageSize(), revisions.size());
+            return new PageImpl<>(revisions.subList(start, end), pageable, revisions.size());
+        });
         mockMvc = MockMvcBuilders.standaloneSetup(
-            new FdrSearchAdminJwtTokenResource(service),
-            new FdrSearchAdminSubKeyResource(service)
+            new FdrSearchAdminJwtTokenResource(fdrService, mockService),
+            new FdrSearchAdminSubKeyResource(fdrService, mockService)
         )
             .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
             .build();
+    }
+
+    private FlowRevisionSummaryDTO flowSummary(int revisionNumber, LocalDate businessDay) {
+        return FlowRevisionSummaryDTO.builder()
+            .revisionId(UUID.fromString(
+                revisionNumber == 1
+                    ? "9b70cfa7-299b-42da-b5c8-000000000001"
+                    : "9b70cfa7-299b-42da-b5c8-000000000002"
+            ))
+            .flowId("FLOW-42")
+            .insertedTimestamp(businessDay.atTime(12, 30))
+            .flowDateTime(businessDay.atTime(9, 0))
+            .settlementDate(businessDay.atStartOfDay())
+            .pspId("MOCK-PSP-001")
+            .pspIntermediaryId("MOCK-INTERMEDIARY-001")
+            .paidAmount(new BigDecimal("12.50"))
+            .creditorInstitutionId("80000000001")
+            .dateInserted(businessDay)
+            .paymentsCount(1)
+            .revisionNumber(revisionNumber)
+            .totalFlowRevisions(2)
+            .build();
+    }
+
+    @Test
+    void delegatesFlowSearchFromBothResourcesToFdrServiceImpl() throws Exception {
+        mockMvc.perform(get("/api/fdr/flows").param("flowId", "FLOW-42"))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/sub/api/fdr/flows").param("flowId", "FLOW-42"))
+            .andExpect(status().isOk());
+
+        verify(fdrService, times(2)).searchFlows(
+            eq("FLOW-42"),
+            isNull(),
+            isNull(),
+            isNull(),
+            any(Pageable.class)
+        );
     }
 
     @Test

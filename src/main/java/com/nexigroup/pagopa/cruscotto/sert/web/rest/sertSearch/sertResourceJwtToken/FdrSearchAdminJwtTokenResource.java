@@ -1,7 +1,6 @@
 package com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceJwtToken;
 
 import com.nexigroup.pagopa.cruscotto.sert.security.AuthoritiesConstants;
-import com.nexigroup.pagopa.cruscotto.sert.service.FdrService;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
@@ -13,6 +12,7 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionRequestDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceImpl;
 import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
@@ -50,10 +50,12 @@ import tech.jhipster.web.util.PaginationUtil;
 @RequestMapping(value = "/api")
 public class FdrSearchAdminJwtTokenResource {
 
-    private final FdrService fdrServiceMock;
+    private final FdrServiceImpl fdrService;
+    private final FdrServiceMockImpl fdrServiceMock;
 
-    public FdrSearchAdminJwtTokenResource(FdrServiceMockImpl fdrService) {
-        this.fdrServiceMock = fdrService;
+    public FdrSearchAdminJwtTokenResource(FdrServiceImpl fdrService, FdrServiceMockImpl fdrServiceMock) {
+        this.fdrService = fdrService;
+        this.fdrServiceMock = fdrServiceMock;
     }
 
     @GetMapping("/fdr/flows")
@@ -64,7 +66,7 @@ public class FdrSearchAdminJwtTokenResource {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrServiceMock.searchFlows(flowId, businessDayFrom, businessDayTo, null, pageable));
+        return paginatedResponse(fdrService.searchFlows(flowId, businessDayFrom, businessDayTo, null, pageable));
     }
 
     @GetMapping("/fdr/flow-revisions/{revisionId}")
