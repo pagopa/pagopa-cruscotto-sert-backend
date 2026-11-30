@@ -446,8 +446,6 @@ public class FdrServiceMockImpl implements FdrService {
             FdrEventLevel.INFO,
             "Ingestion completed",
             null,
-            null,
-            null,
             "mock-correlation-id",
             Instant.parse("2026-11-15T10:05:00Z")
         );

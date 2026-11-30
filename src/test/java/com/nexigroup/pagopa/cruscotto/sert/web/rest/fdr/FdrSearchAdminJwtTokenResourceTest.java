@@ -170,6 +170,8 @@ class FdrSearchAdminJwtTokenResourceTest {
         mockMvc.perform(get("/api/admin/fdr/ingestion-events").param("size", "10"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].eventCode").value("INGESTION_COMPLETED"))
+            .andExpect(jsonPath("$[0].stagingErrorId").doesNotExist())
+            .andExpect(jsonPath("$[0].stagingErrorCreatedAt").doesNotExist())
             .andExpect(jsonPath("$[0].severity").value("INFO"))
             .andExpect(jsonPath("$[0].eventTimestamp").value("2026-11-15T10:05:00Z"));
 
@@ -215,6 +217,8 @@ class FdrSearchAdminJwtTokenResourceTest {
         mockMvc.perform(get("/sub/api/admin/fdr/ingestion-events").param("size", "10"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].eventCode").value("INGESTION_COMPLETED"))
+            .andExpect(jsonPath("$[0].stagingErrorId").doesNotExist())
+            .andExpect(jsonPath("$[0].stagingErrorCreatedAt").doesNotExist())
             .andExpect(jsonPath("$[0].severity").value("INFO"));
     }
 

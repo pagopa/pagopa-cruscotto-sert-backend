@@ -28,9 +28,6 @@ public class IngestionEventDTO implements Serializable {
     private FdrEventLevel severity;
     private String message;
     private String detail;
-    private Long stagingErrorId;
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
-    private Instant stagingErrorCreatedAt;
     private String correlationId;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant eventTimestamp;

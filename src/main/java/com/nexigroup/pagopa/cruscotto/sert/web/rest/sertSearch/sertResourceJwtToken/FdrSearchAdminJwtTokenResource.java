@@ -160,7 +160,7 @@ public class FdrSearchAdminJwtTokenResource {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDay,
         @RequestParam(required = false) @Size(max = 100) String correlationId,
         @RequestParam(required = false) FdrEventLevel severity,
-        @RequestParam(required = false) @Size(max = 128) String eventCode,
+        @RequestParam(required = false) String eventCode,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
         return paginatedResponse(
