@@ -3,7 +3,7 @@
   "info": {
     "title": "Cruscotto Sert pagoPA backend service API",
     "description": "API Cruscotto Sert",
-    "version": "2.2.3-1-fdr_flussi_operazioni"
+    "version": "2.2.3-2-fdr_flussi_operazioni"
   },
   "servers": [
     {
