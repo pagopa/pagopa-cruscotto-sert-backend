@@ -6,6 +6,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -36,13 +38,14 @@ public class FdrIngestionBatch {
     @Column(name = "workflow", nullable = false, length = 32)
     private String workflow;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 32)
     private FdrAsyncStatus status;
 
-    @Column(name = "requested_from", nullable = false)
+    @Column(name = "requested_from")
     private LocalDate requestedFrom;
 
-    @Column(name = "requested_to", nullable = false)
+    @Column(name = "requested_to")
     private LocalDate requestedTo;
 
     @Column(name = "requested_by", length = 255)

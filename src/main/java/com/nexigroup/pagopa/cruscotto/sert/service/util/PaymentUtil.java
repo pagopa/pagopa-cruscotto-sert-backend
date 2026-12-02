@@ -337,6 +337,35 @@ public final class PaymentUtil {
             : Pageable.unpaged(sort);
     }
 
+    public static Pageable fdrConvertPageableToDBSearchPayments(Pageable pageable) {
+        Sort sort = pageable.getSort();
+        if (sort.isUnsorted()) {
+            sort = Sort.by(Sort.Order.asc("id"));
+        } else {
+            Sort mappedSort = Sort.unsorted();
+            for (Sort.Order order : sort) {
+                String property = switch (order.getProperty()) {
+                    case "recordId" -> "id";
+                    case "iuv", "iur" -> order.getProperty();
+                    case "amount" -> "importo";
+                    default -> throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Unsupported payment sort property: " + order.getProperty()
+                    );
+                };
+                Sort.Order mappedOrder = new Sort.Order(order.getDirection(), property, order.getNullHandling());
+                if (order.isIgnoreCase()) {
+                    mappedOrder = mappedOrder.ignoreCase();
+                }
+                mappedSort = mappedSort.and(Sort.by(mappedOrder));
+            }
+            sort = mappedSort;
+        }
+        return pageable.isPaged()
+            ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort)
+            : Pageable.unpaged(sort);
+    }
+
 
 }
 

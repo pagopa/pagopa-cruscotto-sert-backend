@@ -1,41 +1,83 @@
 package com.nexigroup.pagopa.cruscotto.sert.service.impl;
 
 import com.nexigroup.pagopa.cruscotto.sert.domain.FdrFlussiRendicontazione;
+import com.nexigroup.pagopa.cruscotto.sert.domain.FdrIngestionBatch;
+import com.nexigroup.pagopa.cruscotto.sert.domain.FdrIngestionEvent;
+import com.nexigroup.pagopa.cruscotto.sert.domain.FdrIngestionStatus;
+import com.nexigroup.pagopa.cruscotto.sert.domain.FdrIuvRendicontati;
 import com.nexigroup.pagopa.cruscotto.sert.repository.online.FdrFlussiRendicontazioneRepository;
+import com.nexigroup.pagopa.cruscotto.sert.repository.online.FdrIngestionBatchRepository;
+import com.nexigroup.pagopa.cruscotto.sert.repository.online.FdrIngestionEventRepository;
+import com.nexigroup.pagopa.cruscotto.sert.repository.online.FdrIngestionStatusRepository;
+import com.nexigroup.pagopa.cruscotto.sert.repository.online.FdrIuvRendicontatiRepository;
 import com.nexigroup.pagopa.cruscotto.sert.service.FdrService;
-import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
-import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrWorkflow;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrDataset;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrReingestionDayStatus;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDatasetStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionEventDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionDayItemDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.util.PaymentUtil;
+import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
-
-import com.nexigroup.pagopa.cruscotto.sert.service.util.PaymentUtil;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FdrServiceImpl implements FdrService {
 
     private final FdrFlussiRendicontazioneRepository flussiRepository;
+    private final FdrIngestionStatusRepository ingestionStatusRepository;
+    private final FdrIngestionBatchRepository ingestionBatchRepository;
+    private final FdrIngestionEventRepository ingestionEventRepository;
+    private final FdrIuvRendicontatiRepository iuvRendicontatiRepository;
 
-    public FdrServiceImpl(FdrFlussiRendicontazioneRepository flussiRepository) {
+    public FdrServiceImpl(
+        FdrFlussiRendicontazioneRepository flussiRepository,
+        FdrIngestionStatusRepository ingestionStatusRepository,
+        FdrIngestionBatchRepository ingestionBatchRepository,
+        FdrIngestionEventRepository ingestionEventRepository,
+        FdrIuvRendicontatiRepository iuvRendicontatiRepository
+    ) {
         this.flussiRepository = flussiRepository;
+        this.ingestionStatusRepository = ingestionStatusRepository;
+        this.ingestionBatchRepository = ingestionBatchRepository;
+        this.ingestionEventRepository = ingestionEventRepository;
+        this.iuvRendicontatiRepository = iuvRendicontatiRepository;
     }
 
     @Override
@@ -84,56 +126,530 @@ public class FdrServiceImpl implements FdrService {
 
     @Override
     public FlowRevisionDetailDTO getRevision(UUID revisionId) {
-        throw unsupported();
+        FdrFlussiRendicontazione revision = flussiRepository.findByUniqueId(revisionId.toString())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata"));
+
+        if (!isBusinessDayComplete(revision.getDateInserted())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati FDR della giornata non sono completi");
+        }
+
+        int totalRevisions = Math.toIntExact(flussiRepository.countByIdFlusso(revision.getIdFlusso()));
+        return FlowRevisionDetailDTO.from(
+            toSummary(revision, null, totalRevisions),
+            revision.getCausale(),
+            revision.getAllDates()
+        );
+    }
+
+    private boolean isBusinessDayComplete(LocalDate businessDay) {
+        Set<String> visibleStatuses = Set.of(
+            FdrReingestionDayStatus.COMPLETED.name(),
+            FdrReingestionDayStatus.COMPLETED_WITH_WARNING.name()
+        );
+        Map<String, String> latestStatusByDataset = new HashMap<>();
+        List<String> datasets = Arrays.stream(FdrDataset.values()).map(Enum::name).toList();
+
+        for (FdrIngestionStatus status : ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
+            businessDay,
+            datasets
+        )) {
+            latestStatusByDataset.putIfAbsent(status.getDataset(), status.getStatus());
+        }
+
+        return Arrays.stream(FdrDataset.values())
+            .allMatch(dataset -> {
+                String latestStatus = latestStatusByDataset.get(dataset.name());
+                return latestStatus != null && visibleStatuses.contains(latestStatus);
+            });
     }
 
     @Override
     public Page<ReportedPaymentRowDTO> searchPayments(UUID revisionId, String iuv, String iur, BigDecimal amount,
                                                        String creditorInstitutionId, Pageable pageable) {
-        throw unsupported();
+        FdrFlussiRendicontazione revision = flussiRepository.findByUniqueId(revisionId.toString())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata"));
+
+        if (!isBusinessDayComplete(revision.getDateInserted())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati FDR della giornata non sono completi");
+        }
+
+        Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
+        return iuvRendicontatiRepository.searchPayments(
+            revisionId.toString(),
+            iuv,
+            iur,
+            amount,
+            creditorInstitutionId,
+            queryPageable
+        ).map(this::toReportedPayment);
+    }
+
+    private ReportedPaymentRowDTO toReportedPayment(FdrIuvRendicontati payment) {
+        return ReportedPaymentRowDTO.builder()
+            .recordId(payment.getId())
+            .revisionId(UUID.fromString(payment.getUniqueId()))
+            .flowId(payment.getIdFlusso())
+            .iuv(payment.getIuv())
+            .iur(payment.getIur())
+            .amount(payment.getImporto())
+            .outcomeCode(payment.getCodEsito())
+            .paymentOutcomeDate(payment.getDataEsitoSingoloPagamento())
+            .idsp(payment.getIdsp())
+            .flowDateTime(payment.getDataOraFlusso())
+            .pspId(payment.getPsp())
+            .pspIntermediaryId(payment.getIntPsp())
+            .insertedTimestamp(payment.getInsertedTimestamp())
+            .creditorInstitutionId(payment.getIdDominio())
+            .dateInserted(payment.getDateInserted())
+            .build();
     }
 
     @Override
     public Page<OccurrenceResultDTO> searchOccurrences(FdrSearchedBy searchedBy, String searchedValue,
                                                         LocalDate businessDayFrom, LocalDate businessDayTo, Pageable pageable) {
-        throw unsupported();
+        if (searchedBy == null || searchedValue == null || searchedValue.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "searchedBy e searchedValue sono obbligatori");
+        }
+        if (businessDayFrom != null && businessDayTo != null && businessDayFrom.isAfter(businessDayTo)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo businessDayFrom/businessDayTo non valido");
+        }
+
+        String iuv = searchedBy == FdrSearchedBy.IUV ? searchedValue : null;
+        String iur = searchedBy == FdrSearchedBy.IUR ? searchedValue : null;
+        Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
+        return iuvRendicontatiRepository.searchOccurrences(iuv, iur, businessDayFrom, businessDayTo, queryPageable)
+            .map(row -> toOccurrence(row, searchedBy, searchedValue));
+    }
+
+    private OccurrenceResultDTO toOccurrence(Object[] row, FdrSearchedBy searchedBy, String searchedValue) {
+        FdrIuvRendicontati payment = (FdrIuvRendicontati) row[0];
+        FdrFlussiRendicontazione revision = (FdrFlussiRendicontazione) row[1];
+        int totalFlowRevisions = Math.toIntExact(((Number) row[2]).longValue());
+
+        return OccurrenceResultDTO.builder()
+            .searchedBy(searchedBy)
+            .searchedValue(searchedValue)
+            .flow(toSummary(revision, null, totalFlowRevisions))
+            .reportedPayment(toReportedPayment(payment))
+            .totalFlowRevisions(totalFlowRevisions)
+            .build();
     }
 
     @Override
+    @Transactional(readOnly = true)
     public void exportRevisionCsv(UUID revisionId, OutputStream outputStream) throws IOException {
-        throw unsupported();
+        FdrFlussiRendicontazione revision = flussiRepository.findByUniqueId(revisionId.toString())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata"));
+        if (!isBusinessDayComplete(revision.getDateInserted())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati FDR della giornata non sono completi");
+        }
+
+        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
+        writeCsvRow(writer, List.of(
+            "recordId",
+            "revisionId",
+            "flowId",
+            "iuv",
+            "iur",
+            "amount",
+            "outcomeCode",
+            "paymentOutcomeDate",
+            "idsp",
+            "flowDateTime",
+            "pspId",
+            "pspIntermediaryId",
+            "insertedTimestamp",
+            "creditorInstitutionId",
+            "dateInserted"
+        ));
+
+        try (Stream<Object[]> payments = iuvRendicontatiRepository.streamRevisionPayments(revisionId.toString())) {
+            var iterator = payments.iterator();
+            while (iterator.hasNext()) {
+                Object[] payment = iterator.next();
+                writeCsvRow(writer, List.of(
+                    csvValue(payment[0]),
+                    csvValue(payment[1]),
+                    csvValue(payment[2]),
+                    csvValue(payment[3]),
+                    csvValue(payment[4]),
+                    csvValue(payment[5]),
+                    csvValue(payment[6]),
+                    csvValue(payment[7]),
+                    csvValue(payment[8]),
+                    csvValue(payment[9]),
+                    csvValue(payment[10]),
+                    csvValue(payment[11]),
+                    csvValue(payment[12]),
+                    csvValue(payment[13]),
+                    csvValue(payment[14])
+                ));
+            }
+        }
+        writer.flush();
+    }
+
+    private String csvValue(Object value) {
+        return value instanceof BigDecimal amount ? amount.toPlainString() : Objects.toString(value, "");
+    }
+
+    private void writeCsvRow(BufferedWriter writer, List<String> values) throws IOException {
+        for (int index = 0; index < values.size(); index++) {
+            if (index > 0) {
+                writer.write(',');
+            }
+            writer.write('"');
+            writer.write(values.get(index).replace("\"", "\"\""));
+            writer.write('"');
+        }
+        writer.write("\r\n");
     }
 
     @Override
+    @Transactional
     public ReingestionBatchDTO createReingestion(List<LocalDate> businessDays) {
-        throw unsupported();
+        validateReingestion(businessDays);
+        List<LocalDate> sortedBusinessDays = businessDays.stream().sorted().toList();
+        Instant now = Instant.now();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String requestedBy = authentication == null ? null : authentication.getName();
+
+        FdrIngestionBatch batch = ingestionBatchRepository.save(
+            FdrIngestionBatch.builder()
+                .workflow(FdrWorkflow.REINGESTION.name())
+                .status(FdrAsyncStatus.PENDING)
+                .requestedFrom(null)
+                .requestedTo(null)
+                .requestedBy(requestedBy)
+                .createdAt(now)
+                .updatedAt(now)
+                .build()
+        );
+
+        List<FdrIngestionStatus> statuses = sortedBusinessDays.stream()
+            .flatMap(businessDay ->
+                Arrays.stream(FdrDataset.values()).map(dataset ->
+                    FdrIngestionStatus.builder()
+                        .batchId(batch.getId())
+                        .businessDay(businessDay)
+                        .dataset(dataset.name())
+                        .status(FdrReingestionDayStatus.PENDING.name())
+                        .attemptCount(0)
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build()
+                )
+            )
+            .toList();
+        ingestionStatusRepository.saveAll(statuses);
+
+        List<ReingestionDayItemDTO> items = sortedBusinessDays.stream()
+            .map(businessDay ->
+                new ReingestionDayItemDTO(
+                    businessDay,
+                    FdrAsyncStatus.PENDING,
+                    null,
+                    null,
+                    null,
+                    null,
+                    Arrays.stream(FdrDataset.values())
+                        .map(dataset ->
+                            IngestionDatasetStatusDTO.builder()
+                                .dataset(dataset)
+                                .status(FdrReingestionDayStatus.PENDING)
+                                .attemptCount(0)
+                                .updatedAt(now)
+                                .build()
+                        )
+                        .toList()
+                )
+            )
+            .toList();
+
+        return ReingestionBatchDTO.builder()
+            .requestId(batch.getId())
+            .workflow(FdrWorkflow.REINGESTION)
+            .status(FdrAsyncStatus.PENDING)
+            .createdAt(now)
+            .startedAt(null)
+            .completedAt(null)
+            .items(items)
+            .requestedBy(requestedBy)
+            .updatedAt(now)
+            .build();
+    }
+
+    private void validateReingestion(List<LocalDate> businessDays) {
+        if (
+            businessDays == null ||
+            businessDays.isEmpty() ||
+            businessDays.stream().anyMatch(Objects::isNull) ||
+            businessDays.stream().distinct().count() != businessDays.size()
+        ) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "businessDays deve contenere date univoche");
+        }
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<ReingestionBatchDTO> listReingestions(FdrAsyncStatus status, Pageable pageable) {
-        throw unsupported();
+        Pageable queryPageable = defaultOperationalPageable(pageable);
+        Page<FdrIngestionBatch> batches = status == null
+            ? ingestionBatchRepository.findByWorkflow(FdrWorkflow.REINGESTION.name(), queryPageable)
+            : ingestionBatchRepository.findByWorkflowAndStatus(FdrWorkflow.REINGESTION.name(), status, queryPageable);
+        List<Long> batchIds = batches.getContent().stream().map(FdrIngestionBatch::getId).toList();
+        List<FdrIngestionStatus> statuses = batchIds.isEmpty()
+            ? List.of()
+            : ingestionStatusRepository.findByBatchIdInOrderByBusinessDayAscDatasetAscIdAsc(batchIds);
+        Map<Long, List<FdrIngestionStatus>> statusesByBatch = statuses.stream()
+            .collect(Collectors.groupingBy(FdrIngestionStatus::getBatchId));
+
+        return batches.map(batch -> toReingestionBatch(batch, statusesByBatch.getOrDefault(batch.getId(), List.of())));
+    }
+
+    private Pageable defaultOperationalPageable(Pageable pageable) {
+        Sort sort = pageable.getSort().isSorted()
+            ? pageable.getSort()
+            : Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        return pageable.isPaged()
+            ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort)
+            : Pageable.unpaged(sort);
+    }
+
+    private ReingestionBatchDTO toReingestionBatch(FdrIngestionBatch batch, List<FdrIngestionStatus> statuses) {
+        Map<LocalDate, Map<FdrDataset, FdrIngestionStatus>> statusesByDay = new TreeMap<>();
+        for (FdrIngestionStatus status : statuses) {
+            FdrDataset dataset = FdrDataset.valueOf(status.getDataset());
+            statusesByDay.computeIfAbsent(status.getBusinessDay(), ignored -> new HashMap<>()).put(dataset, status);
+        }
+        if (statusesByDay.isEmpty()) {
+            throw new IllegalStateException("Reingestion batch " + batch.getId() + " has no dataset statuses");
+        }
+
+        List<ReingestionDayItemDTO> items = statusesByDay.entrySet().stream()
+            .map(entry -> toReingestionDayItem(entry.getKey(), entry.getValue()))
+            .toList();
+        return ReingestionBatchDTO.builder()
+            .requestId(batch.getId())
+            .workflow(FdrWorkflow.valueOf(batch.getWorkflow()))
+            .status(batch.getStatus())
+            .createdAt(batch.getCreatedAt())
+            .startedAt(batch.getStartedAt())
+            .completedAt(batch.getCompletedAt())
+            .items(items)
+            .requestedBy(batch.getRequestedBy())
+            .updatedAt(batch.getUpdatedAt())
+            .build();
+    }
+
+    private ReingestionDayItemDTO toReingestionDayItem(
+        LocalDate businessDay,
+        Map<FdrDataset, FdrIngestionStatus> statusesByDataset
+    ) {
+        List<FdrIngestionStatus> orderedStatuses = Arrays.stream(FdrDataset.values())
+            .map(statusesByDataset::get)
+            .toList();
+        if (orderedStatuses.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalStateException("Both FDR dataset statuses are required for business day " + businessDay);
+        }
+
+        List<IngestionDatasetStatusDTO> datasetDTOs = orderedStatuses.stream()
+            .map(this::toIngestionDatasetStatus)
+            .toList();
+        FdrAsyncStatus dayStatus = aggregateIngestionDayStatus(datasetDTOs);
+        Instant startedAt = orderedStatuses.stream()
+            .map(FdrIngestionStatus::getStartedAt)
+            .filter(Objects::nonNull)
+            .min(Comparator.naturalOrder())
+            .orElse(null);
+        boolean allTerminal = datasetDTOs.stream().allMatch(dataset -> isTerminal(dataset.getStatus()));
+        Instant completedAt = allTerminal && orderedStatuses.stream().allMatch(status -> status.getCompletedAt() != null)
+            ? orderedStatuses.stream()
+                .map(FdrIngestionStatus::getCompletedAt)
+                .max(Comparator.naturalOrder())
+                .orElse(null)
+            : null;
+
+        return new ReingestionDayItemDTO(
+            businessDay,
+            dayStatus,
+            startedAt,
+            completedAt,
+            orderedStatuses.stream().map(FdrIngestionStatus::getLastErrorCode).filter(Objects::nonNull).findFirst().orElse(null),
+            orderedStatuses.stream().map(FdrIngestionStatus::getLastErrorMessage).filter(Objects::nonNull).findFirst().orElse(null),
+            datasetDTOs
+        );
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ReingestionBatchDTO getReingestion(Long requestId) {
-        throw unsupported();
+        FdrIngestionBatch batch = ingestionBatchRepository.findById(requestId)
+            .filter(storedBatch -> FdrWorkflow.REINGESTION.name().equals(storedBatch.getWorkflow()))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Richiesta di reingestion non trovata"));
+        List<FdrIngestionStatus> statuses = ingestionStatusRepository.findByBatchIdInOrderByBusinessDayAscDatasetAscIdAsc(
+            List.of(batch.getId())
+        );
+        return toReingestionBatch(batch, statuses);
     }
 
     @Override
     public Page<IngestionDayStatusDTO> listIngestionDays(LocalDate businessDayFrom, LocalDate businessDayTo,
                                                          String status, Pageable pageable) {
-        throw unsupported();
+        Pageable queryPageable = pageable.isPaged()
+            ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())
+            : Pageable.unpaged();
+        Page<java.sql.Date> businessDayDates = ingestionStatusRepository.findCurrentBusinessDays(
+            businessDayFrom,
+            businessDayTo,
+            status,
+            queryPageable
+        );
+        Page<LocalDate> businessDays = businessDayDates.map(java.sql.Date::toLocalDate);
+        List<FdrIngestionStatus> latestStatuses = businessDays.isEmpty()
+            ? List.of()
+            : ingestionStatusRepository.findLatestByBusinessDays(businessDays.getContent());
+        Map<LocalDate, List<FdrIngestionStatus>> statusesByDay = latestStatuses.stream()
+            .collect(Collectors.groupingBy(FdrIngestionStatus::getBusinessDay));
+
+        return businessDays.map(day -> toIngestionDayStatus(day, statusesByDay.getOrDefault(day, List.of())));
+    }
+
+    private IngestionDayStatusDTO toIngestionDayStatus(LocalDate businessDay, List<FdrIngestionStatus> statuses) {
+        Map<FdrDataset, FdrIngestionStatus> statusesByDataset = new HashMap<>();
+        for (FdrIngestionStatus datasetStatus : statuses) {
+            statusesByDataset.put(FdrDataset.valueOf(datasetStatus.getDataset()), datasetStatus);
+        }
+        List<FdrIngestionStatus> orderedStatuses = Arrays.stream(FdrDataset.values())
+            .map(statusesByDataset::get)
+            .toList();
+        if (orderedStatuses.size() != 2 || orderedStatuses.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalStateException("Both FDR dataset statuses are required for business day " + businessDay);
+        }
+
+        List<IngestionDatasetStatusDTO> datasetDTOs = orderedStatuses.stream()
+            .map(this::toIngestionDatasetStatus)
+            .toList();
+        FdrAsyncStatus dayStatus = aggregateIngestionDayStatus(datasetDTOs);
+        Instant startedAt = orderedStatuses.stream()
+            .map(FdrIngestionStatus::getStartedAt)
+            .filter(Objects::nonNull)
+            .min(Comparator.naturalOrder())
+            .orElse(null);
+        Instant updatedAt = orderedStatuses.stream()
+            .map(FdrIngestionStatus::getUpdatedAt)
+            .filter(Objects::nonNull)
+            .max(Comparator.naturalOrder())
+            .orElseThrow(() -> new IllegalStateException("Dataset updatedAt is required for business day " + businessDay));
+        boolean allTerminal = datasetDTOs.stream().allMatch(dataset -> isTerminal(dataset.getStatus()));
+        Instant completedAt = allTerminal && orderedStatuses.stream().allMatch(dataset -> dataset.getCompletedAt() != null)
+            ? orderedStatuses.stream()
+                .map(FdrIngestionStatus::getCompletedAt)
+                .max(Comparator.naturalOrder())
+                .orElse(null)
+            : null;
+
+        return IngestionDayStatusDTO.builder()
+            .businessDay(businessDay)
+            .status(dayStatus)
+            .startedAt(startedAt)
+            .completedAt(completedAt)
+            .updatedAt(updatedAt)
+            .datasets(datasetDTOs)
+            .build();
+    }
+
+    private IngestionDatasetStatusDTO toIngestionDatasetStatus(FdrIngestionStatus status) {
+        return IngestionDatasetStatusDTO.builder()
+            .dataset(FdrDataset.valueOf(status.getDataset()))
+            .status(FdrReingestionDayStatus.valueOf(status.getStatus()))
+            .attemptCount(status.getAttemptCount())
+            .nextAttemptAt(status.getNextAttemptAt())
+            .rowsSource(status.getRowsSource())
+            .rowsProcessed(status.getRowsProcessed())
+            .rowsFailed(status.getRowsFailed())
+            .lastErrorCode(status.getLastErrorCode())
+            .lastErrorMessage(status.getLastErrorMessage())
+            .startedAt(status.getStartedAt())
+            .completedAt(status.getCompletedAt())
+            .updatedAt(status.getUpdatedAt())
+            .build();
+    }
+
+    private FdrAsyncStatus aggregateIngestionDayStatus(List<IngestionDatasetStatusDTO> datasets) {
+        Set<FdrReingestionDayStatus> statuses = datasets.stream()
+            .map(IngestionDatasetStatusDTO::getStatus)
+            .collect(Collectors.toSet());
+        if (statuses.contains(FdrReingestionDayStatus.FAILED) || statuses.contains(FdrReingestionDayStatus.MISSING)) {
+            return FdrAsyncStatus.FAILED;
+        }
+        if (statuses.contains(FdrReingestionDayStatus.WAITING_RETRY)) {
+            return FdrAsyncStatus.WAITING_RETRY;
+        }
+        if (statuses.contains(FdrReingestionDayStatus.PROCESSING)) {
+            return FdrAsyncStatus.PROCESSING;
+        }
+        if (statuses.contains(FdrReingestionDayStatus.PENDING)) {
+            return FdrAsyncStatus.PENDING;
+        }
+        if (statuses.contains(FdrReingestionDayStatus.COMPLETED_WITH_WARNING)) {
+            return FdrAsyncStatus.COMPLETED_WITH_WARNING;
+        }
+        if (statuses.equals(Set.of(FdrReingestionDayStatus.COMPLETED))) {
+            return FdrAsyncStatus.COMPLETED;
+        }
+        throw new IllegalStateException("Unsupported combination of FDR dataset statuses: " + statuses);
+    }
+
+    private boolean isTerminal(FdrReingestionDayStatus status) {
+        return status == FdrReingestionDayStatus.COMPLETED ||
+            status == FdrReingestionDayStatus.COMPLETED_WITH_WARNING ||
+            status == FdrReingestionDayStatus.FAILED ||
+            status == FdrReingestionDayStatus.MISSING;
     }
 
     @Override
     public IngestionDayStatusDTO getIngestionDay(LocalDate businessDay) {
-        throw unsupported();
+        List<FdrIngestionStatus> latestStatuses =
+            ingestionStatusRepository.findLatestByBusinessDays(List.of(businessDay));
+        if (latestStatuses.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Giornata di ingestion non trovata");
+        }
+        return toIngestionDayStatus(businessDay, latestStatuses);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<IngestionEventDTO> searchIngestionEvents(LocalDate businessDay, String correlationId,
                                                          FdrEventLevel severity, String eventCode, Pageable pageable) {
-        throw unsupported();
+        Pageable queryPageable = defaultOperationalPageable(pageable);
+        return ingestionEventRepository.searchEvents(
+            businessDay,
+            correlationId,
+            severity == null ? null : severity.name(),
+            eventCode,
+            queryPageable
+        ).map(this::toIngestionEvent);
+    }
+
+    private IngestionEventDTO toIngestionEvent(FdrIngestionEvent event) {
+        return IngestionEventDTO.builder()
+            .eventId(event.getId())
+            .batchId(event.getBatchId())
+            .statusId(event.getStatusId())
+            .businessDay(event.getBusinessDay())
+            .dataset(event.getDataset() == null ? null : FdrDataset.valueOf(event.getDataset()))
+            .blobName(event.getBlobName())
+            .csvEntry(event.getCsvEntry())
+            .rowNumber(event.getRowNumber())
+            .eventCode(event.getEventCode())
+            .eventType(event.getEventType())
+            .severity(FdrEventLevel.valueOf(event.getSeverity()))
+            .message(event.getMessage())
+            .detail(event.getDetail())
+            .correlationId(event.getCorrelationId())
+            .eventTimestamp(event.getCreatedAt())
+            .build();
     }
 
     private UnsupportedOperationException unsupported() {

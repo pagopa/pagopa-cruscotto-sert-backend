@@ -2,6 +2,7 @@ package com.nexigroup.pagopa.cruscotto.sert.repository.online;
 
 import com.nexigroup.pagopa.cruscotto.sert.domain.FdrFlussiRendicontazione;
 import java.time.LocalDate;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,4 +29,8 @@ public interface FdrFlussiRendicontazioneRepository
         @Param("creditorInstitutionId") String creditorInstitutionId,
         Pageable pageable
     );
+
+    Optional<FdrFlussiRendicontazione> findByUniqueId(String uniqueId);
+
+    long countByIdFlusso(String idFlusso);
 }

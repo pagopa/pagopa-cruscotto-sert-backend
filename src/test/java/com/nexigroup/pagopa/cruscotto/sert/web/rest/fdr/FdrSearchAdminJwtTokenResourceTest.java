@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,8 @@ import static org.mockito.Mockito.when;
 import com.nexigroup.pagopa.cruscotto.sert.security.AuthoritiesConstants;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceImpl;
 import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
@@ -37,6 +40,8 @@ import com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceSubKe
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.time.LocalDateTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -54,7 +59,7 @@ class FdrSearchAdminJwtTokenResourceTest {
     private FdrServiceImpl fdrService;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         FdrServiceMockImpl mockService = new FdrServiceMockImpl();
         fdrService = mock(FdrServiceImpl.class);
         when(fdrService.searchFlows(
@@ -77,6 +82,93 @@ class FdrSearchAdminJwtTokenResourceTest {
             int end = (int) Math.min(pageable.getOffset() + pageable.getPageSize(), revisions.size());
             return new PageImpl<>(revisions.subList(start, end), pageable, revisions.size());
         });
+        when(fdrService.getRevision(any(UUID.class))).thenReturn(
+            FlowRevisionDetailDTO.from(
+                flowSummary(1, LocalDate.of(2026, 11, 15)),
+                "Mock response FDR",
+                "2026-11-15,2026-11-16"
+            )
+        );
+        when(fdrService.createReingestion(any())).thenAnswer(invocation ->
+            mockService.createReingestion(invocation.getArgument(0))
+        );
+        when(fdrService.listReingestions(nullable(FdrAsyncStatus.class), any(Pageable.class))).thenAnswer(invocation ->
+            mockService.listReingestions(invocation.getArgument(0), invocation.getArgument(1))
+        );
+        when(fdrService.getReingestion(any(Long.class))).thenAnswer(invocation ->
+            mockService.getReingestion(invocation.getArgument(0))
+        );
+        doAnswer(invocation -> {
+            try {
+                mockService.exportRevisionCsv(invocation.getArgument(0), invocation.getArgument(1));
+            } catch (java.io.IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+            return null;
+        }).when(fdrService).exportRevisionCsv(any(UUID.class), any(OutputStream.class));
+        when(fdrService.searchPayments(
+            any(UUID.class),
+            nullable(String.class),
+            nullable(String.class),
+            nullable(BigDecimal.class),
+            isNull(),
+            any(Pageable.class)
+        )).thenAnswer(invocation ->
+            mockService.searchPayments(
+                invocation.getArgument(0),
+                invocation.getArgument(1),
+                invocation.getArgument(2),
+                invocation.getArgument(3),
+                invocation.getArgument(4),
+                invocation.getArgument(5)
+            )
+        );
+        when(fdrService.searchOccurrences(
+            any(FdrSearchedBy.class),
+            anyString(),
+            nullable(LocalDate.class),
+            nullable(LocalDate.class),
+            any(Pageable.class)
+        )).thenAnswer(invocation ->
+            mockService.searchOccurrences(
+                invocation.getArgument(0),
+                invocation.getArgument(1),
+                invocation.getArgument(2),
+                invocation.getArgument(3),
+                invocation.getArgument(4)
+            )
+        );
+        when(fdrService.listIngestionDays(
+            nullable(LocalDate.class),
+            nullable(LocalDate.class),
+            nullable(String.class),
+            any(Pageable.class)
+        )).thenAnswer(invocation ->
+            mockService.listIngestionDays(
+                invocation.getArgument(0),
+                invocation.getArgument(1),
+                invocation.getArgument(2),
+                invocation.getArgument(3)
+            )
+        );
+        when(fdrService.getIngestionDay(any(LocalDate.class))).thenAnswer(invocation ->
+            mockService.getIngestionDay(invocation.getArgument(0))
+        );
+        when(fdrService.searchIngestionEvents(
+            nullable(LocalDate.class),
+            nullable(String.class),
+            nullable(FdrEventLevel.class),
+            nullable(String.class),
+            any(Pageable.class)
+        )).thenAnswer(invocation ->
+            mockService.searchIngestionEvents(
+                invocation.getArgument(0),
+                invocation.getArgument(1),
+                invocation.getArgument(2),
+                invocation.getArgument(3),
+                invocation.getArgument(4)
+            )
+        );
         mockMvc = MockMvcBuilders.standaloneSetup(
             new FdrSearchAdminJwtTokenResource(fdrService, mockService),
             new FdrSearchAdminSubKeyResource(fdrService, mockService)
@@ -117,6 +209,58 @@ class FdrSearchAdminJwtTokenResourceTest {
         verify(fdrService, times(2)).searchFlows(
             eq("FLOW-42"),
             isNull(),
+            isNull(),
+            isNull(),
+            any(Pageable.class)
+        );
+    }
+
+    @Test
+    void delegatesRevisionLookupFromBothResourcesToFdrServiceImpl() throws Exception {
+        UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
+        mockMvc.perform(get("/api/fdr/flow-revisions/" + revisionId))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/sub/api/fdr/flow-revisions/" + revisionId))
+            .andExpect(status().isOk());
+
+        verify(fdrService, times(2)).getRevision(revisionId);
+    }
+
+    @Test
+    void delegatesPaymentSearchFromBothResourcesToFdrServiceImpl() throws Exception {
+        UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
+        mockMvc.perform(get("/api/fdr/flow-revisions/" + revisionId + "/payments"))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/sub/api/fdr/flow-revisions/" + revisionId + "/payments"))
+            .andExpect(status().isOk());
+
+        verify(fdrService, times(2)).searchPayments(
+            eq(revisionId),
+            isNull(),
+            isNull(),
+            isNull(),
+            isNull(),
+            any(Pageable.class)
+        );
+    }
+
+    @Test
+    void delegatesOccurrenceSearchFromBothResourcesToFdrServiceImpl() throws Exception {
+        mockMvc.perform(get("/api/fdr/occurrences/by-iuv").param("iuv", "IUV-42"))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/sub/api/fdr/occurrences/by-iur").param("iur", "IUR-42"))
+            .andExpect(status().isOk());
+
+        verify(fdrService).searchOccurrences(
+            eq(FdrSearchedBy.IUV),
+            eq("IUV-42"),
+            isNull(),
+            isNull(),
+            any(Pageable.class)
+        );
+        verify(fdrService).searchOccurrences(
+            eq(FdrSearchedBy.IUR),
+            eq("IUR-42"),
             isNull(),
             isNull(),
             any(Pageable.class)
@@ -181,7 +325,7 @@ class FdrSearchAdminJwtTokenResourceTest {
     }
 
     @Test
-    void acceptsReingestionMockAndReturnsAcceptedBatch() throws Exception {
+    void acceptsReingestionAndReturnsAcceptedBatch() throws Exception {
         mockMvc.perform(
             post("/api/admin/fdr/reingestions")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -195,6 +339,7 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(jsonPath("$.items[0].businessDay").value("2026-11-15"))
             .andExpect(jsonPath("$.items[0].sequence").doesNotExist())
             .andExpect(jsonPath("$.items[0].datasets.length()").value(2));
+        verify(fdrService).createReingestion(List.of(LocalDate.of(2026, 11, 15)));
     }
 
     @Test
@@ -230,11 +375,13 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.status").value("PENDING"))
             .andExpect(jsonPath("$.workflow").value("REINGESTION"));
+        verify(fdrService).createReingestion(List.of(LocalDate.of(2026, 11, 15)));
 
         mockMvc.perform(get("/api/admin/fdr/reingestions").param("size", "10"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].requestId").exists())
             .andExpect(header().exists("X-Total-Count"));
+        verify(fdrService).listReingestions(isNull(), any(Pageable.class));
 
         mockMvc.perform(get("/api/admin/fdr/ingestion-days").param("size", "10"))
             .andExpect(status().isOk())
@@ -252,10 +399,40 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(jsonPath("$[0].stagingErrorCreatedAt").doesNotExist())
             .andExpect(jsonPath("$[0].severity").value("INFO"))
             .andExpect(jsonPath("$[0].eventTimestamp").value("2026-11-15T10:05:00Z"));
+        verify(
+            fdrService
+        ).searchIngestionEvents(isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
 
         mockMvc.perform(get("/api/admin/fdr/reingestions/3"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.requestId").value(3));
+        verify(fdrService).getReingestion(3L);
+    }
+
+    @Test
+    void delegatesIngestionDayListingFromBothResourcesToFdrServiceImpl() throws Exception {
+        mockMvc.perform(get("/api/admin/fdr/ingestion-days").param("size", "10"))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/sub/api/fdr/ingestion-days").param("size", "10"))
+            .andExpect(status().isOk());
+
+        verify(fdrService, times(2)).listIngestionDays(
+            isNull(),
+            isNull(),
+            isNull(),
+            any(Pageable.class)
+        );
+    }
+
+    @Test
+    void delegatesIngestionDayLookupFromBothResourcesToFdrServiceImpl() throws Exception {
+        LocalDate businessDay = LocalDate.of(2026, 11, 15);
+        mockMvc.perform(get("/api/admin/fdr/ingestion-days/" + businessDay))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/sub/api/fdr/ingestion-days/" + businessDay))
+            .andExpect(status().isOk());
+
+        verify(fdrService, times(2)).getIngestionDay(businessDay);
     }
 
     @Test
@@ -282,15 +459,18 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(jsonPath("$.status").value("PENDING"))
             .andExpect(jsonPath("$.workflow").value("REINGESTION"))
             .andExpect(jsonPath("$.items[0].businessDay").value("2026-11-15"));
+        verify(fdrService).createReingestion(List.of(LocalDate.of(2026, 11, 15)));
 
         mockMvc.perform(get("/sub/api/admin/fdr/reingestions").param("status", "PENDING").param("size", "10"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].requestId").exists())
             .andExpect(header().exists("X-Total-Count"));
+        verify(fdrService).listReingestions(eq(FdrAsyncStatus.PENDING), any(Pageable.class));
 
         mockMvc.perform(get("/sub/api/admin/fdr/reingestions/3"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.requestId").value(3));
+        verify(fdrService).getReingestion(3L);
 
         mockMvc.perform(get("/sub/api/admin/fdr/ingestion-events").param("size", "10"))
             .andExpect(status().isOk())
@@ -298,6 +478,9 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(jsonPath("$[0].stagingErrorId").doesNotExist())
             .andExpect(jsonPath("$[0].stagingErrorCreatedAt").doesNotExist())
             .andExpect(jsonPath("$[0].severity").value("INFO"));
+        verify(
+            fdrService
+        ).searchIngestionEvents(isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
     }
 
     @Test

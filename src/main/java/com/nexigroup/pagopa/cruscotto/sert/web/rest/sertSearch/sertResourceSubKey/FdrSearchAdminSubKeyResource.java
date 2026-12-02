@@ -27,6 +27,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -68,7 +69,7 @@ public class FdrSearchAdminSubKeyResource {
 
     @GetMapping("/fdr/flow-revisions/{revisionId}")
     public ResponseEntity<FlowRevisionDetailDTO> getRevision(@PathVariable UUID revisionId) {
-        return ResponseEntity.ok(fdrMockService.getRevision(revisionId));
+        return ResponseEntity.ok(fdrService.getRevision(revisionId));
     }
 
     @GetMapping("/fdr/flow-revisions/{revisionId}/payments")
@@ -79,7 +80,7 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) BigDecimal amount,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrMockService.searchPayments(revisionId, iuv, iur, amount, null, pageable));
+        return paginatedResponse(fdrService.searchPayments(revisionId, iuv, iur, amount, null, pageable));
     }
 
     @GetMapping("/fdr/occurrences/by-iuv")
@@ -90,7 +91,7 @@ public class FdrSearchAdminSubKeyResource {
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
         return paginatedResponse(
-            fdrMockService.searchOccurrences(FdrSearchedBy.IUV, iuv, businessDayFrom, businessDayTo, pageable)
+            fdrService.searchOccurrences(FdrSearchedBy.IUV, iuv, businessDayFrom, businessDayTo, pageable)
         );
     }
 
@@ -102,7 +103,7 @@ public class FdrSearchAdminSubKeyResource {
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
         return paginatedResponse(
-            fdrMockService.searchOccurrences(FdrSearchedBy.IUR, iur, businessDayFrom, businessDayTo, pageable)
+            fdrService.searchOccurrences(FdrSearchedBy.IUR, iur, businessDayFrom, businessDayTo, pageable)
         );
     }
 
@@ -113,14 +114,14 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) String status,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrMockService.listIngestionDays(businessDayFrom, businessDayTo, status, pageable));
+        return paginatedResponse(fdrService.listIngestionDays(businessDayFrom, businessDayTo, status, pageable));
     }
 
     @GetMapping("/fdr/ingestion-days/{businessDay}")
     public ResponseEntity<IngestionDayStatusDTO> getIngestionDay(
         @PathVariable("businessDay") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDay
     ) {
-        return ResponseEntity.ok(fdrMockService.getIngestionDay(businessDay));
+        return ResponseEntity.ok(fdrService.getIngestionDay(businessDay));
     }
 
     @PostMapping(value = "/admin/fdr/reingestions", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -128,7 +129,7 @@ public class FdrSearchAdminSubKeyResource {
         @Valid @RequestBody ReingestionRequestDTO request
     ) {
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-            .body(fdrMockService.createReingestion(request.getBusinessDays()));
+            .body(fdrService.createReingestion(request.getBusinessDays()));
     }
 
     @GetMapping("/admin/fdr/reingestions")
@@ -136,12 +137,12 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) FdrAsyncStatus status,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrMockService.listReingestions(status, pageable));
+        return paginatedResponse(fdrService.listReingestions(status, pageable));
     }
 
     @GetMapping("/admin/fdr/reingestions/{requestId}")
     public ResponseEntity<ReingestionBatchDTO> getReingestion(@PathVariable("requestId") @Positive Long requestId) {
-        return ResponseEntity.ok(fdrMockService.getReingestion(requestId));
+        return ResponseEntity.ok(fdrService.getReingestion(requestId));
     }
 
     @GetMapping("/admin/fdr/ingestion-events")
@@ -152,15 +153,19 @@ public class FdrSearchAdminSubKeyResource {
         @RequestParam(required = false) String eventCode,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrMockService.searchIngestionEvents(businessDay, correlationId, severity, eventCode, pageable));
+        return paginatedResponse(fdrService.searchIngestionEvents(businessDay, correlationId, severity, eventCode, pageable));
     }
 
     @GetMapping(value = "/fdr/flow-revisions/{revisionId}/export", produces = "text/csv")
     public ResponseEntity<StreamingResponseBody> exportRevision(@PathVariable UUID revisionId) {
-        StreamingResponseBody body = outputStream -> fdrMockService.exportRevisionCsv(revisionId, outputStream);
+        fdrService.getRevision(revisionId);
+        StreamingResponseBody body = outputStream -> fdrService.exportRevisionCsv(revisionId, outputStream);
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"fdr-revision-" + revisionId + ".csv\"")
-            .contentType(MediaType.parseMediaType("text/csv"))
+            .header(
+                HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.builder("attachment").filename("fdr-revision-" + revisionId + ".csv").build().toString()
+            )
+            .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
             .body(body);
     }
 
