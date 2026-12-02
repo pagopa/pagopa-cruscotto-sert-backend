@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceSubKey.FdrSearchAdminSubKeyResource;
 import com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceSubKey.SertSearchSubKeyResource;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.junit.jupiter.api.Test;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.models.GroupedOpenApi;
@@ -34,9 +35,13 @@ class OpenApiConfigurationTest {
     void createsGroupedApiDefinitions() throws NoSuchMethodException {
         GroupedOpenApi sertApi = configuration.sertApi();
         GroupedOpenApi subKeyApi = configuration.subKeySertApi();
+        GroupedOpenApi cruscottoJwtApi = configuration.cruscottoJwtApi();
 
         assertThat(sertApi.getGroup()).isEqualTo("sertSearch");
         assertThat(subKeyApi.getGroup()).isEqualTo("subKeySertSearchApi");
+        assertThat(cruscottoJwtApi.getGroup()).isEqualTo("cruscottoJwt");
+        assertThat(cruscottoJwtApi.getPathsToMatch()).containsExactlyElementsOf(sertApi.getPathsToMatch());
+        assertThat(cruscottoJwtApi.getPathsToExclude()).containsExactlyElementsOf(sertApi.getPathsToExclude());
         assertThat(subKeyApi.getPackagesToScan())
             .containsExactly("com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceSubKey");
         assertThat(subKeyApi.getPathsToMatch()).containsExactly("/sub/api/**");
@@ -73,5 +78,19 @@ class OpenApiConfigurationTest {
         subKeyApi.getOpenApiCustomizers().forEach(customizer -> customizer.customise(subKeyOpenApi));
         assertThat(subKeyOpenApi.getInfo().getTitle())
             .isEqualTo("Cruscotto Sert pagoPA backend service API - Subscription Key");
+
+        OpenAPI cruscottoJwtOpenApi = new OpenAPI();
+        cruscottoJwtApi.getOpenApiCustomizers().forEach(customizer -> customizer.customise(cruscottoJwtOpenApi));
+        assertThat(cruscottoJwtOpenApi.getInfo().getTitle())
+            .isEqualTo("Cruscotto Sert pagoPA backend service API - JWT Token Cruscotto");
+        assertThat(cruscottoJwtOpenApi.getServers())
+            .anySatisfy(server -> assertThat(server.getUrl())
+                .isEqualTo("https://api.dev.platform.pagopa.it/smo/cruscotto-sert/v1/"));
+        SecurityScheme bearerScheme = cruscottoJwtOpenApi.getComponents().getSecuritySchemes().get("Bearer Authentication");
+        assertThat(bearerScheme.getType()).isEqualTo(SecurityScheme.Type.HTTP);
+        assertThat(bearerScheme.getScheme()).isEqualTo("bearer");
+        assertThat(bearerScheme.getBearerFormat()).isEqualTo("JWT");
+        assertThat(cruscottoJwtOpenApi.getSecurity())
+            .anySatisfy(requirement -> assertThat(requirement).containsKey("Bearer Authentication"));
     }
 }

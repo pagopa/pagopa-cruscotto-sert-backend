@@ -1,6 +1,9 @@
 package com.nexigroup.pagopa.cruscotto.sert.config;
 
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.servers.ServerVariable;
 import io.swagger.v3.oas.models.servers.ServerVariables;
@@ -70,6 +73,48 @@ public class OpenApiConfiguration {
             )
             .build();
     }
+
+    @Bean
+    public GroupedOpenApi cruscottoJwtApi() {
+        return GroupedOpenApi.builder()
+            .displayName("Cruscotto Sert pagoPA backend service API (JWT Token Cruscotto)")
+            .group("cruscottoJwt")
+            .pathsToMatch(
+                "/management/**",
+                "/api/**"
+            )
+            .pathsToExclude(
+                "/management/env/**",
+                "/management/configprops/**",
+                "/management/loggers/**",
+                "/management/logfile/**",
+                "/management/threaddump/**",
+                "/management/caches/**",
+                "/management/jhimetrics/**",
+                "/management/jhiopenapigroups/**",
+                "/sub/api/**"
+            )
+            .addOpenApiCustomizer(openApi -> {
+                openApi.info(new Info()
+                    .title("Cruscotto Sert pagoPA backend service API - JWT Token Cruscotto")
+                    .version("1.0.0")
+                    .description("API Cruscotto Sert con autenticazione Bearer JWT")
+                );
+                openApi.addServersItem(new Server()
+                    .url("https://api.dev.platform.pagopa.it/smo/cruscotto-sert/v1/")
+                    .description("Endpoint Cruscotto Sert"));
+                if (openApi.getComponents() == null) {
+                    openApi.components(new Components());
+                }
+                openApi.getComponents().addSecuritySchemes("Bearer Authentication", new SecurityScheme()
+                    .type(SecurityScheme.Type.HTTP)
+                    .scheme("bearer")
+                    .bearerFormat("JWT"));
+                openApi.addSecurityItem(new SecurityRequirement().addList("Bearer Authentication"));
+            })
+            .build();
+    }
+
 
     @Bean
     public GroupedOpenApi subKeySertApi() {
