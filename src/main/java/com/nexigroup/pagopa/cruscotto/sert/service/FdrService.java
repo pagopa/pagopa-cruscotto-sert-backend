@@ -2,6 +2,7 @@ package com.nexigroup.pagopa.cruscotto.sert.service;
 
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionNavigationDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
@@ -22,6 +23,26 @@ import org.springframework.data.domain.Pageable;
 public interface FdrService {
 
     Page<FlowRevisionSummaryDTO> searchFlows(String flowId, LocalDate businessDayFrom, LocalDate businessDayTo, String creditorInstitutionId, Pageable pageable);
+
+    Page<FlowRevisionSummaryDTO> searchFlowsByPaymentIdentifier(
+        FdrSearchedBy searchedBy,
+        String searchedValue,
+        LocalDate businessDayFrom,
+        LocalDate businessDayTo,
+        String creditorInstitutionId,
+        Pageable pageable
+    );
+
+    Page<ReportedPaymentRowDTO> searchReportedPayments(
+        FdrSearchedBy searchedBy,
+        String searchedValue,
+        LocalDate businessDayFrom,
+        LocalDate businessDayTo,
+        String creditorInstitutionId,
+        Pageable pageable
+    );
+
+    FlowRevisionNavigationDTO listFlowRevisions(String flowId);
 
     FlowRevisionDetailDTO getRevision(UUID revisionId);
 

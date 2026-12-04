@@ -337,6 +337,44 @@ public final class PaymentUtil {
             : Pageable.unpaged(sort);
     }
 
+    public static Pageable fdrConvertPageableToDBSearchFlowsByPaymentIdentifier(Pageable pageable) {
+        Sort sort = pageable.getSort();
+        if (sort.isUnsorted()) {
+            sort = Sort.by(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("id"));
+        } else {
+            Sort mappedSort = Sort.unsorted();
+            for (Sort.Order order : sort) {
+                String property = switch (order.getProperty()) {
+                    case "revisionId" -> "uniqueId";
+                    case "flowId" -> "idFlusso";
+                    case "flowDateTime" -> "dataOraFlusso";
+                    case "pspId" -> "psp";
+                    case "pspIntermediaryId" -> "intPsp";
+                    case "paidAmount" -> "importo";
+                    case "creditorInstitutionId" -> "idDominio";
+                    case "revisionNumber" -> "dataOraFlusso";
+                    case "insertedTimestamp", "dateInserted", "id" -> order.getProperty();
+                    default -> throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Unsupported payment identifier flow sort property: " + order.getProperty()
+                    );
+                };
+                Sort.Order mappedOrder = new Sort.Order(order.getDirection(), property, order.getNullHandling());
+                if (order.isIgnoreCase()) {
+                    mappedOrder = mappedOrder.ignoreCase();
+                }
+                mappedSort = mappedSort.and(Sort.by(mappedOrder));
+                if ("revisionNumber".equals(order.getProperty())) {
+                    mappedSort = mappedSort.and(Sort.by(new Sort.Order(order.getDirection(), "id")));
+                }
+            }
+            sort = mappedSort;
+        }
+        return pageable.isPaged()
+            ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort)
+            : Pageable.unpaged(sort);
+    }
+
     public static Pageable fdrConvertPageableToDBSearchPayments(Pageable pageable) {
         Sort sort = pageable.getSort();
         if (sort.isUnsorted()) {

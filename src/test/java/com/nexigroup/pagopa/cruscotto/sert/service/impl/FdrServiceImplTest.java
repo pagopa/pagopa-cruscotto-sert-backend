@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import java.util.stream.Stream;
@@ -88,6 +89,7 @@ class FdrServiceImplTest {
         PageRequest pageable = PageRequest.of(0, 50, Sort.by(Sort.Order.desc("insertedTimestamp")));
         when(repository.searchFlows("FLOW-42", null, null, null, pageable))
             .thenReturn(new PageImpl<>(List.of(second, first), pageable, 2));
+        when(repository.findRevisionsByFlowIds(Set.of("FLOW-42"))).thenReturn(List.of(first, second));
 
         Page<FlowRevisionSummaryDTO> result =
             service.searchFlows("FLOW-42", null, null, null, pageable);
@@ -95,12 +97,12 @@ class FdrServiceImplTest {
         assertThat(result.getContent()).hasSize(2);
         assertThat(result.getContent().get(0).getRevisionId())
             .isEqualTo(java.util.UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000002"));
-        assertThat(result.getContent().get(0).getRevisionNumber()).isNull();
+        assertThat(result.getContent().get(0).getRevisionNumber()).isEqualTo(2);
         assertThat(result.getContent().get(0).getTotalFlowRevisions()).isEqualTo(2);
     }
 
     @Test
-    void searchFlowsAllowsOptionalFlowIdAndDoesNotRejectDateRange() {
+    void searchFlowsRejectsReversedDateRange() {
         PageRequest pageable = PageRequest.of(
             0,
             50,
@@ -108,12 +110,129 @@ class FdrServiceImplTest {
         );
         LocalDate from = LocalDate.of(2026, 11, 20);
         LocalDate to = LocalDate.of(2026, 11, 10);
-        when(repository.searchFlows(null, from, to, null, pageable))
-            .thenReturn(Page.empty(pageable));
 
-        Page<FlowRevisionSummaryDTO> result = service.searchFlows(null, from, to, null, pageable);
+        assertThatThrownBy(() -> service.searchFlows(null, from, to, null, pageable))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception ->
+                assertThat(((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST)
+            );
+    }
 
-        assertThat(result).isEmpty();
+    @Test
+    void searchFlowsByPaymentIdentifierMapsPaymentAndMatchingRevisionData() {
+        FdrFlussiRendicontazione first = revision(
+            2L,
+            "FLOW-42",
+            "9b70cfa7-299b-42da-b5c8-000000000002",
+            LocalDate.of(2026, 11, 16),
+            LocalDateTime.of(2026, 11, 16, 10, 0)
+        );
+        LocalDateTime flowDateTime = LocalDateTime.of(2026, 11, 17, 10, 0);
+        FdrFlussiRendicontazione second = FdrFlussiRendicontazione.builder()
+            .id(3L)
+            .idFlusso("FLOW-42")
+            .uniqueId("9b70cfa7-299b-42da-b5c8-000000000003")
+            .dateInserted(LocalDate.of(2026, 11, 17))
+            .insertedTimestamp(flowDateTime.plusHours(1))
+            .dataOraFlusso(flowDateTime)
+            .dataRegolamento(LocalDateTime.of(2026, 11, 18, 12, 30))
+            .idDominio("FLOW-PA")
+            .psp("FLOW-PSP")
+            .intPsp("FLOW-INTERMEDIARY")
+            .numPagamenti(42)
+            .sommaVersata(new BigDecimal("900.00"))
+            .build();
+        FdrIuvRendicontati payment = FdrIuvRendicontati.builder()
+            .id(17L)
+            .uniqueId(second.getUniqueId())
+            .idFlusso(second.getIdFlusso())
+            .iuv("IUV-42")
+            .importo(new BigDecimal("18.75"))
+            .dateInserted(LocalDate.of(2026, 11, 17))
+            .insertedTimestamp(LocalDateTime.of(2026, 11, 19, 8, 15))
+            .dataOraFlusso(flowDateTime)
+            .idDominio("PAYMENT-PA")
+            .psp("PAYMENT-PSP")
+            .intPsp("PAYMENT-INTERMEDIARY")
+            .build();
+        PageRequest pageable = PageRequest.of(0, 20);
+        PageRequest queryPageable = PageRequest.of(0, 20, Sort.by(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("id")));
+        when(paymentsRepository.searchFlowsByPaymentIdentifier(
+            "IUV-42",
+            null,
+            null,
+            null,
+            "PAYMENT-PA",
+            queryPageable
+        )).thenReturn(new PageImpl<>(List.of(payment), queryPageable, 1));
+        when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-42")))
+            .thenReturn(List.of(first, second));
+
+        Page<FlowRevisionSummaryDTO> result = service.searchFlowsByPaymentIdentifier(
+            FdrSearchedBy.IUV,
+            "IUV-42",
+            null,
+            null,
+            "PAYMENT-PA",
+            pageable
+        );
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getRevisionId()).isEqualTo(UUID.fromString(payment.getUniqueId()));
+        assertThat(result.getContent().get(0).getFlowId()).isEqualTo(payment.getIdFlusso());
+        assertThat(result.getContent().get(0).getInsertedTimestamp()).isEqualTo(payment.getInsertedTimestamp());
+        assertThat(result.getContent().get(0).getFlowDateTime()).isEqualTo(payment.getDataOraFlusso());
+        assertThat(result.getContent().get(0).getPspId()).isEqualTo("PAYMENT-PSP");
+        assertThat(result.getContent().get(0).getPspIntermediaryId()).isEqualTo("PAYMENT-INTERMEDIARY");
+        assertThat(result.getContent().get(0).getCreditorInstitutionId()).isEqualTo("PAYMENT-PA");
+        assertThat(result.getContent().get(0).getDateInserted()).isEqualTo(payment.getDateInserted());
+        assertThat(result.getContent().get(0).getRevisionNumber()).isEqualTo(2);
+        assertThat(result.getContent().get(0).getTotalFlowRevisions()).isEqualTo(2);
+        assertThat(result.getContent().get(0).getSettlementDate()).isEqualTo(second.getDataRegolamento());
+        assertThat(result.getContent().get(0).getPaidAmount()).isEqualByComparingTo("18.75");
+        assertThat(result.getContent().get(0).getPaymentsCount()).isEqualTo(42);
+    }
+
+    @Test
+    void listFlowRevisionsPreservesChronologicalPositionForHiddenRevisions() {
+        LocalDate firstDay = LocalDate.of(2026, 11, 15);
+        LocalDate secondDay = LocalDate.of(2026, 11, 16);
+        FdrFlussiRendicontazione first = revision(
+            1L,
+            "FLOW-42",
+            "9b70cfa7-299b-42da-b5c8-000000000001",
+            firstDay,
+            LocalDateTime.of(2026, 11, 15, 10, 0)
+        );
+        FdrFlussiRendicontazione second = revision(
+            2L,
+            "FLOW-42",
+            "9b70cfa7-299b-42da-b5c8-000000000002",
+            secondDay,
+            LocalDateTime.of(2026, 11, 16, 10, 0)
+        );
+        when(repository.findRevisionsByFlowId("FLOW-42")).thenReturn(List.of(first, second));
+        when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
+            firstDay,
+            List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
+        )).thenReturn(List.of(
+            ingestionStatus(2L, "IUV_RENDICONTATI", "RUNNING"),
+            ingestionStatus(1L, "FLUSSI_RENDICONTAZIONE", "COMPLETED")
+        ));
+        when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
+            secondDay,
+            List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
+        )).thenReturn(List.of(
+            ingestionStatus(4L, "IUV_RENDICONTATI", "COMPLETED_WITH_WARNING"),
+            ingestionStatus(3L, "FLUSSI_RENDICONTAZIONE", "COMPLETED")
+        ));
+
+        var navigation = service.listFlowRevisions("FLOW-42");
+
+        assertThat(navigation.getTotalFlowRevisions()).isEqualTo(2);
+        assertThat(navigation.getRevisions()).extracting("revisionNumber").containsExactly(2);
+        assertThat(navigation.getRevisions()).extracting("revisionId")
+            .containsExactly(UUID.fromString(second.getUniqueId()));
     }
 
     @Test
@@ -715,6 +834,19 @@ class FdrServiceImplTest {
             null,
             businessDay,
             businessDay,
+            null,
+            queryPageable
+        )).thenReturn(new PageImpl<>(
+            List.<Object[]>of(new Object[] { payment, revision, 3L }),
+            queryPageable,
+            1
+        ));
+        when(paymentsRepository.searchOccurrences(
+            "IUV-01",
+            null,
+            businessDay,
+            businessDay,
+            "80000000001",
             queryPageable
         )).thenReturn(new PageImpl<>(
             List.<Object[]>of(new Object[] { payment, revision, 3L }),
@@ -740,13 +872,25 @@ class FdrServiceImplTest {
         assertThat(occurrence.getReportedPayment().getRecordId()).isEqualTo(17L);
         assertThat(occurrence.getReportedPayment().getIuv()).isEqualTo("IUV-01");
         assertThat(occurrence.getTotalFlowRevisions()).isEqualTo(3);
+
+        Page<ReportedPaymentRowDTO> payments = service.searchReportedPayments(
+            FdrSearchedBy.IUV,
+            "IUV-01",
+            businessDay,
+            businessDay,
+            "80000000001",
+            pageable
+        );
+        assertThat(payments.getContent()).hasSize(1);
+        assertThat(payments.getContent().get(0).getFlowId()).isEqualTo("FLOW-42");
+        assertThat(payments.getContent().get(0).getCreditorInstitutionId()).isEqualTo("80000000001");
     }
 
     @Test
     void searchOccurrencesUsesIurFilter() {
         PageRequest pageable = PageRequest.of(0, 50);
         PageRequest queryPageable = PageRequest.of(0, 50, Sort.by(Sort.Order.asc("id")));
-        when(paymentsRepository.searchOccurrences(null, "IUR-01", null, null, queryPageable))
+        when(paymentsRepository.searchOccurrences(null, "IUR-01", null, null, null, queryPageable))
             .thenReturn(Page.empty(queryPageable));
 
         assertThat(service.searchOccurrences(FdrSearchedBy.IUR, "IUR-01", null, null, pageable)).isEmpty();

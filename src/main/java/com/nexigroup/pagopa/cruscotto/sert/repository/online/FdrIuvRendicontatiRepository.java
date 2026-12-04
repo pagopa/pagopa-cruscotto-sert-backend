@@ -35,6 +35,35 @@ public interface FdrIuvRendicontatiRepository
         Pageable pageable
     );
 
+    @Query(
+        value = """
+            SELECT p
+            FROM FdrIuvRendicontati p
+            WHERE ((CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
+                   OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur))
+              AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
+              AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
+              AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
+            """,
+        countQuery = """
+            SELECT COUNT(p.id)
+            FROM FdrIuvRendicontati p
+            WHERE ((CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
+                   OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur))
+              AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
+              AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
+              AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
+            """
+    )
+    Page<FdrIuvRendicontati> searchFlowsByPaymentIdentifier(
+        @Param("iuv") String iuv,
+        @Param("iur") String iur,
+        @Param("businessDayFrom") LocalDate businessDayFrom,
+        @Param("businessDayTo") LocalDate businessDayTo,
+        @Param("creditorInstitutionId") String creditorInstitutionId,
+        Pageable pageable
+    );
+
     @Query("""
         SELECT p.id, p.uniqueId, p.idFlusso, p.iuv, p.iur, p.importo, p.codEsito,
                p.dataEsitoSingoloPagamento, p.idsp, p.dataOraFlusso, p.psp, p.intPsp,
@@ -60,6 +89,7 @@ public interface FdrIuvRendicontatiRepository
                   )
               AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
               AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
+              AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
               AND 2 = (
                     SELECT COUNT(DISTINCT s.dataset)
                     FROM FdrIngestionStatus s
@@ -84,6 +114,7 @@ public interface FdrIuvRendicontatiRepository
                   )
               AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
               AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
+              AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
               AND 2 = (
                     SELECT COUNT(DISTINCT s.dataset)
                     FROM FdrIngestionStatus s
@@ -104,6 +135,7 @@ public interface FdrIuvRendicontatiRepository
         @Param("iur") String iur,
         @Param("businessDayFrom") LocalDate businessDayFrom,
         @Param("businessDayTo") LocalDate businessDayTo,
+        @Param("creditorInstitutionId") String creditorInstitutionId,
         Pageable pageable
     );
 }

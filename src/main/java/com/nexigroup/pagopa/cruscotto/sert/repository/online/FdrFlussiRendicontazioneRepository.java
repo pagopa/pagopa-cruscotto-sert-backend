@@ -14,20 +14,56 @@ import org.springframework.stereotype.Repository;
 public interface FdrFlussiRendicontazioneRepository
     extends JpaRepository<FdrFlussiRendicontazione, Long> {
 
-    @Query("""
-        SELECT f
-        FROM FdrFlussiRendicontazione f
-        WHERE (:flowId IS NULL OR f.idFlusso = :flowId)
-          AND (CAST(:businessDayFrom AS date) IS NULL OR f.dateInserted >= :businessDayFrom)
-          AND (CAST(:businessDayTo AS date) IS NULL OR f.dateInserted <= :businessDayTo)
-          AND (:creditorInstitutionId IS NULL OR f.idDominio = :creditorInstitutionId)
-        """)
+    @Query(
+        value = """
+            SELECT f
+            FROM FdrFlussiRendicontazione f
+            WHERE (:flowId IS NULL OR f.idFlusso = :flowId)
+              AND (CAST(:businessDayFrom AS date) IS NULL OR f.dateInserted >= :businessDayFrom)
+              AND (CAST(:businessDayTo AS date) IS NULL OR f.dateInserted <= :businessDayTo)
+              AND (:creditorInstitutionId IS NULL OR f.idDominio = :creditorInstitutionId)
+            """,
+        countQuery = """
+            SELECT COUNT(f.id)
+            FROM FdrFlussiRendicontazione f
+            WHERE (:flowId IS NULL OR f.idFlusso = :flowId)
+              AND (CAST(:businessDayFrom AS date) IS NULL OR f.dateInserted >= :businessDayFrom)
+              AND (CAST(:businessDayTo AS date) IS NULL OR f.dateInserted <= :businessDayTo)
+              AND (:creditorInstitutionId IS NULL OR f.idDominio = :creditorInstitutionId)
+            """
+    )
     Page<FdrFlussiRendicontazione> searchFlows(
         @Param("flowId") String flowId,
         @Param("businessDayFrom") LocalDate businessDayFrom,
         @Param("businessDayTo") LocalDate businessDayTo,
         @Param("creditorInstitutionId") String creditorInstitutionId,
         Pageable pageable
+    );
+
+    @Query("""
+        SELECT f
+        FROM FdrFlussiRendicontazione f
+        WHERE f.idFlusso = :flowId
+        ORDER BY f.insertedTimestamp, f.id
+        """)
+    java.util.List<FdrFlussiRendicontazione> findRevisionsByFlowId(@Param("flowId") String flowId);
+
+    @Query("""
+        SELECT f
+        FROM FdrFlussiRendicontazione f
+        WHERE f.idFlusso IN :flowIds
+        ORDER BY  f.insertedTimestamp asc, f.id asc
+        """)
+    java.util.List<FdrFlussiRendicontazione> findRevisionsByFlowIds(@Param("flowIds") java.util.Collection<String> flowIds);
+
+    @Query("""
+        SELECT f
+        FROM FdrFlussiRendicontazione f
+        WHERE f.idFlusso IN :flowIds
+        ORDER BY f.idFlusso, f.dataOraFlusso ASC, f.uniqueId ASC
+        """)
+    java.util.List<FdrFlussiRendicontazione> findPaymentSearchRevisionsByFlowIds(
+        @Param("flowIds") java.util.Collection<String> flowIds
     );
 
     Optional<FdrFlussiRendicontazione> findByUniqueId(String uniqueId);

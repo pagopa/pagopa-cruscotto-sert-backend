@@ -61,9 +61,16 @@ class OpenApiConfigurationTest {
                     assertThat(filter.isMethodToInclude(FdrSearchAdminSubKeyResource.class.getDeclaredMethod(
                         "searchFlows",
                         String.class,
+                        String.class,
+                        String.class,
+                        String.class,
                         LocalDate.class,
                         LocalDate.class,
                         Pageable.class
+                    ))).isTrue();
+                    assertThat(filter.isMethodToInclude(FdrSearchAdminSubKeyResource.class.getDeclaredMethod(
+                        "listFlowRevisions",
+                        String.class
                     ))).isTrue();
                 } catch (NoSuchMethodException exception) {
                     throw new AssertionError(exception);

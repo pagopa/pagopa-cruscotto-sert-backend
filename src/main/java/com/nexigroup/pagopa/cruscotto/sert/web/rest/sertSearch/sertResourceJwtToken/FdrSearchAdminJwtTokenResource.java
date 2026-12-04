@@ -2,24 +2,22 @@ package com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceJwtT
 
 import com.nexigroup.pagopa.cruscotto.sert.security.AuthoritiesConstants;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionNavigationDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrAsyncStatus;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionEventDTO;
-import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionRequestDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceImpl;
-import com.nexigroup.pagopa.cruscotto.sert.service.impl.FdrServiceMockImpl;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tech.jhipster.web.util.PaginationUtil;
@@ -52,22 +51,44 @@ import tech.jhipster.web.util.PaginationUtil;
 public class FdrSearchAdminJwtTokenResource {
 
     private final FdrServiceImpl fdrService;
-    private final FdrServiceMockImpl fdrServiceMock;
 
-    public FdrSearchAdminJwtTokenResource(FdrServiceImpl fdrService, FdrServiceMockImpl fdrServiceMock) {
+    public FdrSearchAdminJwtTokenResource(FdrServiceImpl fdrService) {
         this.fdrService = fdrService;
-        this.fdrServiceMock = fdrServiceMock;
     }
 
     @GetMapping("/fdr/flows")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_SEARCH_FLOWS + "\")")
     public ResponseEntity<List<FlowRevisionSummaryDTO>> searchFlows(
-        @RequestParam @NotBlank @Size(max = 50) String flowId,
+        @RequestParam(required = false) @Size(min = 1, max = 50) String flowId,
+        @RequestParam(required = false) @Size(min = 1, max = 35) String iuv,
+        @RequestParam(required = false) @Size(min = 1, max = 35) String iur,
+        @RequestParam(required = false) @Size(min = 1, max = 11) String creditorInstitutionId,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayFrom,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
-        return paginatedResponse(fdrService.searchFlows(flowId, businessDayFrom, businessDayTo, null, pageable));
+        if ((flowId != null ? 1 : 0) + (iuv != null ? 1 : 0) + (iur != null ? 1 : 0) != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Specificare esattamente uno tra flowId, iuv e iur");
+        }
+        Page<FlowRevisionSummaryDTO> result = flowId != null
+            ? fdrService.searchFlows(flowId, businessDayFrom, businessDayTo, creditorInstitutionId, pageable)
+            : fdrService.searchFlowsByPaymentIdentifier(
+                iuv != null ? FdrSearchedBy.IUV : FdrSearchedBy.IUR,
+                iuv != null ? iuv : iur,
+                businessDayFrom,
+                businessDayTo,
+                creditorInstitutionId,
+                pageable
+            );
+        return paginatedResponse(result);
+    }
+
+    @GetMapping("/fdr/flows/{flowId}/revisions")
+    @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_GET_FLOW_REVISION + "\")")
+    public ResponseEntity<FlowRevisionNavigationDTO> listFlowRevisions(
+        @PathVariable @NotBlank @Size(max = 50) String flowId
+    ) {
+        return ResponseEntity.ok(fdrService.listFlowRevisions(flowId));
     }
 
     @GetMapping("/fdr/flow-revisions/{revisionId}")
@@ -80,37 +101,39 @@ public class FdrSearchAdminJwtTokenResource {
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_SEARCH_REVISION_PAYMENTS + "\")")
     public ResponseEntity<List<ReportedPaymentRowDTO>> searchPayments(
         @PathVariable UUID revisionId,
+        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
+    ) {
+        return paginatedResponse(fdrService.searchPayments(revisionId, null, null, null, null, pageable));
+    }
+
+    @GetMapping("/fdr/payments")
+    @PreAuthorize(
+        "hasAnyAuthority(\"" +
+        AuthoritiesConstants.FDR_SEARCH_OCCURRENCES_BY_IUV +
+        "\", \"" +
+        AuthoritiesConstants.FDR_SEARCH_OCCURRENCES_BY_IUR +
+        "\")"
+    )
+    public ResponseEntity<List<ReportedPaymentRowDTO>> searchReportedPayments(
         @RequestParam(required = false) @Size(min = 1, max = 35) String iuv,
         @RequestParam(required = false) @Size(min = 1, max = 35) String iur,
-        @RequestParam(required = false) BigDecimal amount,
-        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
-    ) {
-        return paginatedResponse(fdrService.searchPayments(revisionId, iuv, iur, amount, null, pageable));
-    }
-
-    @GetMapping("/fdr/occurrences/by-iuv")
-    @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_SEARCH_OCCURRENCES_BY_IUV + "\")")
-    public ResponseEntity<List<OccurrenceResultDTO>> searchByIuv(
-        @RequestParam @NotBlank @Size(max = 35) String iuv,
+        @RequestParam(required = false) @Size(min = 1, max = 11) String creditorInstitutionId,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayFrom,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
         @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
     ) {
+        if ((iuv != null ? 1 : 0) + (iur != null ? 1 : 0) != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Specificare esattamente uno tra iuv e iur");
+        }
         return paginatedResponse(
-            fdrService.searchOccurrences(FdrSearchedBy.IUV, iuv, businessDayFrom, businessDayTo, pageable)
-        );
-    }
-
-    @GetMapping("/fdr/occurrences/by-iur")
-    @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_SEARCH_OCCURRENCES_BY_IUR + "\")")
-    public ResponseEntity<List<OccurrenceResultDTO>> searchByIur(
-        @RequestParam @NotBlank @Size(max = 35) String iur,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayFrom,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayTo,
-        @Parameter(description = "Pageable", required = true) @ParameterObject @PageableDefault(size = 50) Pageable pageable
-    ) {
-        return paginatedResponse(
-            fdrService.searchOccurrences(FdrSearchedBy.IUR, iur, businessDayFrom, businessDayTo, pageable)
+            fdrService.searchReportedPayments(
+                iuv != null ? FdrSearchedBy.IUV : FdrSearchedBy.IUR,
+                iuv != null ? iuv : iur,
+                businessDayFrom,
+                businessDayTo,
+                creditorInstitutionId,
+                pageable
+            )
         );
     }
 
@@ -138,7 +161,7 @@ public class FdrSearchAdminJwtTokenResource {
         return ResponseEntity.ok(fdrService.getReingestion(requestId));
     }
 
-    @GetMapping("/admin/fdr/ingestion-days")
+    @GetMapping("/fdr/ingestion-days")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_LIST_INGESTION_DAYS + "\")")
     public ResponseEntity<List<IngestionDayStatusDTO>> listIngestionDays(
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDayFrom,
@@ -149,7 +172,7 @@ public class FdrSearchAdminJwtTokenResource {
         return paginatedResponse(fdrService.listIngestionDays(businessDayFrom, businessDayTo, status, pageable));
     }
 
-    @GetMapping("/admin/fdr/ingestion-days/{businessDay}")
+    @GetMapping("/fdr/ingestion-days/{businessDay}")
     @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.FDR_GET_INGESTION_DAY + "\")")
     public ResponseEntity<IngestionDayStatusDTO> getIngestionDay(
         @PathVariable("businessDay") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDay

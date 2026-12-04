@@ -17,6 +17,8 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrDataset;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrReingestionDayStatus;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionDetailDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionNavigationDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionNavigationItemDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO;
@@ -35,6 +37,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -88,6 +91,7 @@ public class FdrServiceImpl implements FdrService {
         String creditorInstitutionId,
         Pageable pageable
     ) {
+        validateBusinessDayRange(businessDayFrom, businessDayTo);
         Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchFlows(pageable);
 
         Page<FdrFlussiRendicontazione> matching = flussiRepository.searchFlows(
@@ -97,7 +101,139 @@ public class FdrServiceImpl implements FdrService {
             creditorInstitutionId,
             queryPageable
         );
-        return matching.map(revision -> toSummary(revision, null, (int) matching.getTotalElements()));
+        if (matching.isEmpty()) {
+            return Page.empty(queryPageable);
+        }
+
+        Set<String> flowIds = matching.getContent().stream()
+            .map(FdrFlussiRendicontazione::getIdFlusso)
+            .collect(Collectors.toSet());
+        List<FdrFlussiRendicontazione> revisions = flussiRepository.findRevisionsByFlowIds(flowIds);
+        Map<String, Integer> maxRevisionByFlow = new HashMap<>();
+        Map<String, Map<Long, Integer>> revisionNumberByFlow = new HashMap<>();
+        for (FdrFlussiRendicontazione revision : revisions) {
+            String revisionFlowId = revision.getIdFlusso();
+            int revisionNumber = maxRevisionByFlow.merge(revisionFlowId, 1, Integer::sum);
+            revisionNumberByFlow.computeIfAbsent(revisionFlowId, key -> new HashMap<>())
+                .put(revision.getId(), revisionNumber);
+        }
+        return matching.map(revision -> {
+            String revisionFlowId = revision.getIdFlusso();
+            return toSummary(
+                revision,
+                revisionNumberByFlow.get(revisionFlowId).get(revision.getId()),
+                maxRevisionByFlow.get(revisionFlowId)
+            );
+        });
+    }
+
+    @Override
+    public Page<FlowRevisionSummaryDTO> searchFlowsByPaymentIdentifier(
+        FdrSearchedBy searchedBy,
+        String searchedValue,
+        LocalDate businessDayFrom,
+        LocalDate businessDayTo,
+        String creditorInstitutionId,
+        Pageable pageable
+    ) {
+        validateIdentifierSearch(searchedBy, searchedValue);
+        if (businessDayFrom != null && businessDayTo != null && businessDayFrom.isAfter(businessDayTo)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo businessDayFrom/businessDayTo non valido");
+        }
+
+        String iuv = searchedBy == FdrSearchedBy.IUV ? searchedValue : null;
+        String iur = searchedBy == FdrSearchedBy.IUR ? searchedValue : null;
+        Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchFlowsByPaymentIdentifier(pageable);
+        Page<FdrIuvRendicontati> matching = iuvRendicontatiRepository.searchFlowsByPaymentIdentifier(
+            iuv,
+            iur,
+            businessDayFrom,
+            businessDayTo,
+            creditorInstitutionId,
+            queryPageable
+        );
+        if (matching.isEmpty()) {
+            return Page.empty(queryPageable);
+        }
+
+        Set<String> flowIds = matching.getContent().stream()
+            .map(FdrIuvRendicontati::getIdFlusso)
+            .collect(Collectors.toSet());
+        Map<String, List<FdrFlussiRendicontazione>> revisionsByFlow = flussiRepository
+            .findPaymentSearchRevisionsByFlowIds(flowIds)
+            .stream()
+            .collect(Collectors.groupingBy(FdrFlussiRendicontazione::getIdFlusso));
+
+        return matching.map(payment -> {
+            List<FdrFlussiRendicontazione> revisions = Objects.requireNonNull(
+                revisionsByFlow.get(payment.getIdFlusso()),
+                "Missing FDR revisions for flow " + payment.getIdFlusso()
+            );
+            int revisionIndex = findPaymentRevisionIndex(payment, revisions);
+            FdrFlussiRendicontazione revision = revisions.get(revisionIndex);
+            return FlowRevisionSummaryDTO.builder()
+                .revisionId(UUID.fromString(payment.getUniqueId()))
+                .flowId(payment.getIdFlusso())
+                .insertedTimestamp(payment.getInsertedTimestamp())
+                .flowDateTime(payment.getDataOraFlusso())
+                .settlementDate(revision.getDataRegolamento())
+                .pspId(payment.getPsp())
+                .pspIntermediaryId(payment.getIntPsp())
+                .paidAmount(payment.getImporto())
+                .creditorInstitutionId(payment.getIdDominio())
+                .dateInserted(payment.getDateInserted())
+                .paymentsCount(revision.getNumPagamenti())
+                .revisionNumber(revisionIndex + 1)
+                .totalFlowRevisions(revisions.size())
+                .build();
+        });
+    }
+
+    private int findPaymentRevisionIndex(FdrIuvRendicontati payment, List<FdrFlussiRendicontazione> revisions) {
+        int timestampMatch = -1;
+        for (int index = 0; index < revisions.size(); index++) {
+            FdrFlussiRendicontazione revision = revisions.get(index);
+            if (Objects.equals(revision.getUniqueId(), payment.getUniqueId())) {
+
+                    return index;
+            }
+        }
+        return timestampMatch;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public FlowRevisionNavigationDTO listFlowRevisions(String flowId) {
+        if (flowId == null || flowId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "flowId è obbligatorio");
+        }
+
+        Map<LocalDate, Boolean> visibilityByBusinessDay = new HashMap<>();
+        List<FdrFlussiRendicontazione> allRevisions = flussiRepository.findRevisionsByFlowId(flowId);
+        if (allRevisions.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Flusso FDR non trovato");
+        }
+        List<FlowRevisionNavigationItemDTO> navigationItems = new ArrayList<>();
+        for (int index = 0; index < allRevisions.size(); index++) {
+            FdrFlussiRendicontazione revision = allRevisions.get(index);
+            if (visibilityByBusinessDay.computeIfAbsent(revision.getDateInserted(), this::isBusinessDayComplete)) {
+                navigationItems.add(
+                    FlowRevisionNavigationItemDTO.builder()
+                        .revisionId(UUID.fromString(revision.getUniqueId()))
+                        .revisionNumber(index + 1)
+                        .insertedTimestamp(revision.getInsertedTimestamp())
+                        .build()
+                );
+            }
+        }
+        if (navigationItems.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Flusso FDR non trovato");
+        }
+        return FlowRevisionNavigationDTO.builder()
+            .flowId(flowId)
+            .totalFlowRevisions(allRevisions.size())
+            .revisions(navigationItems)
+            .build();
     }
 
 
@@ -207,9 +343,7 @@ public class FdrServiceImpl implements FdrService {
     @Override
     public Page<OccurrenceResultDTO> searchOccurrences(FdrSearchedBy searchedBy, String searchedValue,
                                                         LocalDate businessDayFrom, LocalDate businessDayTo, Pageable pageable) {
-        if (searchedBy == null || searchedValue == null || searchedValue.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "searchedBy e searchedValue sono obbligatori");
-        }
+        validateIdentifierSearch(searchedBy, searchedValue);
         if (businessDayFrom != null && businessDayTo != null && businessDayFrom.isAfter(businessDayTo)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo businessDayFrom/businessDayTo non valido");
         }
@@ -217,8 +351,47 @@ public class FdrServiceImpl implements FdrService {
         String iuv = searchedBy == FdrSearchedBy.IUV ? searchedValue : null;
         String iur = searchedBy == FdrSearchedBy.IUR ? searchedValue : null;
         Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
-        return iuvRendicontatiRepository.searchOccurrences(iuv, iur, businessDayFrom, businessDayTo, queryPageable)
+        return iuvRendicontatiRepository.searchOccurrences(iuv, iur, businessDayFrom, businessDayTo, null, queryPageable)
             .map(row -> toOccurrence(row, searchedBy, searchedValue));
+    }
+
+    @Override
+    public Page<ReportedPaymentRowDTO> searchReportedPayments(
+        FdrSearchedBy searchedBy,
+        String searchedValue,
+        LocalDate businessDayFrom,
+        LocalDate businessDayTo,
+        String creditorInstitutionId,
+        Pageable pageable
+    ) {
+        validateIdentifierSearch(searchedBy, searchedValue);
+        if (businessDayFrom != null && businessDayTo != null && businessDayFrom.isAfter(businessDayTo)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo businessDayFrom/businessDayTo non valido");
+        }
+
+        String iuv = searchedBy == FdrSearchedBy.IUV ? searchedValue : null;
+        String iur = searchedBy == FdrSearchedBy.IUR ? searchedValue : null;
+        Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
+        return iuvRendicontatiRepository.searchOccurrences(
+            iuv,
+            iur,
+            businessDayFrom,
+            businessDayTo,
+            creditorInstitutionId,
+            queryPageable
+        ).map(row -> toReportedPayment((FdrIuvRendicontati) row[0]));
+    }
+
+    private void validateIdentifierSearch(FdrSearchedBy searchedBy, String searchedValue) {
+        if (searchedBy == null || searchedValue == null || searchedValue.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificativo di ricerca obbligatorio");
+        }
+    }
+
+    private void validateBusinessDayRange(LocalDate businessDayFrom, LocalDate businessDayTo) {
+        if (businessDayFrom != null && businessDayTo != null && businessDayFrom.isAfter(businessDayTo)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo businessDayFrom/businessDayTo non valido");
+        }
     }
 
     private OccurrenceResultDTO toOccurrence(Object[] row, FdrSearchedBy searchedBy, String searchedValue) {
