@@ -3,7 +3,7 @@
   "info": {
     "title": "Cruscotto Sert pagoPA backend service API - Subscription Key",
     "description": "API Cruscotto Sert con Subscription Key",
-    "version": "2.2.3-3-fdr_flussi_operazioni"
+    "version": "1.0.0"
   },
   "servers": [
     {
@@ -799,127 +799,40 @@
         }
       }
     },
-    "/sub/api/fdr/occurrences/by-iuv": {
+    "/sub/api/fdr/payments": {
       "get": {
         "tags": [
           "fdr-search-admin-sub-key-resource"
         ],
-        "operationId": "searchByIuv",
+        "operationId": "searchReportedPayments",
         "parameters": [
           {
             "name": "iuv",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 35,
-              "minLength": 0,
+              "minLength": 1,
               "type": "string"
             }
           },
-          {
-            "name": "businessDayFrom",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date"
-            }
-          },
-          {
-            "name": "businessDayTo",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "description": "Zero-based page index (0..N)",
-            "required": false,
-            "schema": {
-              "minimum": 0,
-              "type": "integer",
-              "default": 0
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "description": "The size of the page to be returned",
-            "required": false,
-            "schema": {
-              "minimum": 1,
-              "type": "integer",
-              "default": 50
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "description": "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
-            "required": false,
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "responses": {
-          "5XX": {
-            "description": "Server error codes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailWithCause"
-                }
-              }
-            }
-          },
-          "4XX": {
-            "description": "Client error codes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailWithCause"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OccurrenceResultDTO"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sub/api/fdr/occurrences/by-iur": {
-      "get": {
-        "tags": [
-          "fdr-search-admin-sub-key-resource"
-        ],
-        "operationId": "searchByIur",
-        "parameters": [
           {
             "name": "iur",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 35,
-              "minLength": 0,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "creditorInstitutionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maxLength": 11,
+              "minLength": 1,
               "type": "string"
             }
           },
@@ -1004,7 +917,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/OccurrenceResultDTO"
+                    "$ref": "#/components/schemas/ReportedPaymentRowDTO"
                   }
                 }
               }
@@ -1179,10 +1092,40 @@
           {
             "name": "flowId",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 50,
-              "minLength": 0,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "iuv",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maxLength": 35,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "iur",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maxLength": 35,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "creditorInstitutionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maxLength": 11,
+              "minLength": 1,
               "type": "string"
             }
           },
@@ -1276,6 +1219,58 @@
         }
       }
     },
+    "/sub/api/fdr/flows/{flowId}/revisions": {
+      "get": {
+        "tags": [
+          "fdr-search-admin-sub-key-resource"
+        ],
+        "operationId": "listFlowRevisions",
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 50,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "5XX": {
+            "description": "Server error codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailWithCause"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailWithCause"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowRevisionNavigationDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sub/api/fdr/flow-revisions/{revisionId}": {
       "get": {
         "tags": [
@@ -1341,34 +1336,6 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "iuv",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "maxLength": 35,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "name": "iur",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "maxLength": 35,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "name": "amount",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -2237,83 +2204,6 @@
           }
         }
       },
-      "FlowRevisionSummaryDTO": {
-        "type": "object",
-        "properties": {
-          "revisionId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "flowId": {
-            "type": "string"
-          },
-          "insertedTimestamp": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "flowDateTime": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "settlementDate": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "pspId": {
-            "type": "string"
-          },
-          "pspIntermediaryId": {
-            "type": "string"
-          },
-          "paidAmount": {
-            "type": "number"
-          },
-          "creditorInstitutionId": {
-            "type": "string"
-          },
-          "dateInserted": {
-            "type": "string",
-            "format": "date"
-          },
-          "paymentsCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "revisionNumber": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "totalFlowRevisions": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "OccurrenceResultDTO": {
-        "type": "object",
-        "properties": {
-          "searchedBy": {
-            "type": "string",
-            "enum": [
-              "IUV",
-              "IUR"
-            ]
-          },
-          "searchedValue": {
-            "type": "string"
-          },
-          "flow": {
-            "$ref": "#/components/schemas/FlowRevisionSummaryDTO"
-          },
-          "reportedPayment": {
-            "$ref": "#/components/schemas/ReportedPaymentRowDTO"
-          },
-          "totalFlowRevisions": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
       "ReportedPaymentRowDTO": {
         "type": "object",
         "properties": {
@@ -2407,6 +2297,93 @@
             "items": {
               "$ref": "#/components/schemas/IngestionDatasetStatusDTO"
             }
+          }
+        }
+      },
+      "FlowRevisionSummaryDTO": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "flowId": {
+            "type": "string"
+          },
+          "insertedTimestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "flowDateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "settlementDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pspId": {
+            "type": "string"
+          },
+          "pspIntermediaryId": {
+            "type": "string"
+          },
+          "paidAmount": {
+            "type": "number"
+          },
+          "creditorInstitutionId": {
+            "type": "string"
+          },
+          "dateInserted": {
+            "type": "string",
+            "format": "date"
+          },
+          "paymentsCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalFlowRevisions": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FlowRevisionNavigationDTO": {
+        "type": "object",
+        "properties": {
+          "flowId": {
+            "type": "string"
+          },
+          "totalFlowRevisions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowRevisionNavigationItemDTO"
+            }
+          }
+        }
+      },
+      "FlowRevisionNavigationItemDTO": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "insertedTimestamp": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
