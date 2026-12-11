@@ -155,6 +155,11 @@ class FdrSearchAdminJwtTokenResourceTest {
             outputStream.write("\"recordId\",\"revisionId\"\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             return null;
         }).when(fdrService).exportRevisionCsv(any(UUID.class), any(OutputStream.class));
+        doAnswer(invocation -> {
+            OutputStream outputStream = invocation.getArgument(1);
+            outputStream.write("xlsx".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return null;
+        }).when(fdrService).exportRevisionExcel(any(UUID.class), any(OutputStream.class));
         when(fdrService.searchPayments(
             any(UUID.class),
             nullable(String.class),
@@ -521,7 +526,8 @@ class FdrSearchAdminJwtTokenResourceTest {
             "listReingestions",
             "getReingestion",
             "searchIngestionEvents",
-            "exportRevision"
+            "exportRevisionCsv",
+            "exportRevisionExcel"
         );
     }
 
@@ -646,7 +652,7 @@ class FdrSearchAdminJwtTokenResourceTest {
     @Test
     void streamsRevisionCsvOnJwtAndSubscriptionKeyPaths() throws Exception {
         var result = mockMvc.perform(
-            get("/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export")
+            get("/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export/csv")
         ).andExpect(status().isOk()).andReturn();
 
         mockMvc.perform(asyncDispatch(result))
@@ -655,13 +661,34 @@ class FdrSearchAdminJwtTokenResourceTest {
             .andExpect(content().string(org.hamcrest.Matchers.containsString("\"recordId\",\"revisionId\"")));
 
         var subKeyResult = mockMvc.perform(
-            get("/sub/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export")
+            get("/sub/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export/csv")
         ).andExpect(status().isOk()).andReturn();
 
         mockMvc.perform(asyncDispatch(subKeyResult))
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith("text/csv"))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("\"recordId\",\"revisionId\"")));
+    }
+
+    @Test
+    void streamsRevisionExcelOnJwtAndSubscriptionKeyPaths() throws Exception {
+        var result = mockMvc.perform(
+            get("/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export/excel")
+        ).andExpect(status().isOk()).andReturn();
+
+        mockMvc.perform(asyncDispatch(result))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .andExpect(content().bytes("xlsx".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        var subKeyResult = mockMvc.perform(
+            get("/sub/api/fdr/flow-revisions/9b70cfa7-299b-42da-b5c8-000000000001/export/excel")
+        ).andExpect(status().isOk()).andReturn();
+
+        mockMvc.perform(asyncDispatch(subKeyResult))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .andExpect(content().bytes("xlsx".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
     @Test
@@ -680,7 +707,8 @@ class FdrSearchAdminJwtTokenResourceTest {
         assertAuthority("getRevision", java.util.UUID.class);
         assertAuthority("searchPayments", java.util.UUID.class, Pageable.class);
         assertAuthority("searchReportedPayments", String.class, String.class, String.class, LocalDate.class, LocalDate.class, Pageable.class);
-        assertAuthority("exportRevision", java.util.UUID.class);
+        assertAuthority("exportRevisionCsv", java.util.UUID.class);
+        assertAuthority("exportRevisionExcel", java.util.UUID.class);
         assertAuthority("requestReingestion", com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionRequestDTO.class);
         assertAuthority("listReingestions", FdrAsyncStatus.class, Pageable.class);
         assertAuthority("getReingestion", Long.class);

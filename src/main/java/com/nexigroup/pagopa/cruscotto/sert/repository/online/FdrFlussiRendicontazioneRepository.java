@@ -66,7 +66,7 @@ public interface FdrFlussiRendicontazioneRepository
         @Param("flowIds") java.util.Collection<String> flowIds
     );
 
-    Optional<FdrFlussiRendicontazione> findByUniqueId(String uniqueId);
+    Optional<FdrFlussiRendicontazione> findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(String uniqueId);
 
     long countByIdFlusso(String idFlusso);
 }

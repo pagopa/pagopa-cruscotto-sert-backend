@@ -49,6 +49,11 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.poi.ss.SpreadsheetVersion;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -62,6 +67,24 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FdrServiceImpl implements FdrService {
+
+    private static final List<String> REVISION_EXPORT_HEADERS = List.of(
+        "recordId",
+        "revisionId",
+        "flowId",
+        "iuv",
+        "iur",
+        "amount",
+        "outcomeCode",
+        "paymentOutcomeDate",
+        "idsp",
+        "flowDateTime",
+        "pspId",
+        "pspIntermediaryId",
+        "insertedTimestamp",
+        "creditorInstitutionId",
+        "dateInserted"
+    );
 
     private final FdrFlussiRendicontazioneRepository flussiRepository;
     private final FdrIngestionStatusRepository ingestionStatusRepository;
@@ -216,7 +239,6 @@ public class FdrServiceImpl implements FdrService {
         List<FlowRevisionNavigationItemDTO> navigationItems = new ArrayList<>();
         for (int index = 0; index < allRevisions.size(); index++) {
             FdrFlussiRendicontazione revision = allRevisions.get(index);
-            if (visibilityByBusinessDay.computeIfAbsent(revision.getDateInserted(), this::isBusinessDayComplete)) {
                 navigationItems.add(
                     FlowRevisionNavigationItemDTO.builder()
                         .revisionId(UUID.fromString(revision.getUniqueId()))
@@ -224,7 +246,6 @@ public class FdrServiceImpl implements FdrService {
                         .insertedTimestamp(revision.getInsertedTimestamp())
                         .build()
                 );
-            }
         }
         if (navigationItems.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Flusso FDR non trovato");
@@ -262,12 +283,11 @@ public class FdrServiceImpl implements FdrService {
 
     @Override
     public FlowRevisionDetailDTO getRevision(UUID revisionId) {
-        FdrFlussiRendicontazione revision = flussiRepository.findByUniqueId(revisionId.toString())
+        FdrFlussiRendicontazione revision = flussiRepository
+            .findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata"));
 
-        if (!isBusinessDayComplete(revision.getDateInserted())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati FDR della giornata non sono completi");
-        }
+
 
         int totalRevisions = Math.toIntExact(flussiRepository.countByIdFlusso(revision.getIdFlusso()));
         return FlowRevisionDetailDTO.from(
@@ -302,12 +322,10 @@ public class FdrServiceImpl implements FdrService {
     @Override
     public Page<ReportedPaymentRowDTO> searchPayments(UUID revisionId, String iuv, String iur, BigDecimal amount,
                                                        String creditorInstitutionId, Pageable pageable) {
-        FdrFlussiRendicontazione revision = flussiRepository.findByUniqueId(revisionId.toString())
+        FdrFlussiRendicontazione revision = flussiRepository
+            .findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata"));
 
-        if (!isBusinessDayComplete(revision.getDateInserted())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati FDR della giornata non sono completi");
-        }
 
         Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
         return iuvRendicontatiRepository.searchPayments(
@@ -411,55 +429,86 @@ public class FdrServiceImpl implements FdrService {
     @Override
     @Transactional(readOnly = true)
     public void exportRevisionCsv(UUID revisionId, OutputStream outputStream) throws IOException {
-        FdrFlussiRendicontazione revision = flussiRepository.findByUniqueId(revisionId.toString())
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata"));
-        if (!isBusinessDayComplete(revision.getDateInserted())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati FDR della giornata non sono completi");
-        }
-
+        validateRevisionForExport(revisionId);
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
-        writeCsvRow(writer, List.of(
-            "recordId",
-            "revisionId",
-            "flowId",
-            "iuv",
-            "iur",
-            "amount",
-            "outcomeCode",
-            "paymentOutcomeDate",
-            "idsp",
-            "flowDateTime",
-            "pspId",
-            "pspIntermediaryId",
-            "insertedTimestamp",
-            "creditorInstitutionId",
-            "dateInserted"
-        ));
+        writeCsvRow(writer, REVISION_EXPORT_HEADERS);
 
         try (Stream<Object[]> payments = iuvRendicontatiRepository.streamRevisionPayments(revisionId.toString())) {
             var iterator = payments.iterator();
             while (iterator.hasNext()) {
-                Object[] payment = iterator.next();
-                writeCsvRow(writer, List.of(
-                    csvValue(payment[0]),
-                    csvValue(payment[1]),
-                    csvValue(payment[2]),
-                    csvValue(payment[3]),
-                    csvValue(payment[4]),
-                    csvValue(payment[5]),
-                    csvValue(payment[6]),
-                    csvValue(payment[7]),
-                    csvValue(payment[8]),
-                    csvValue(payment[9]),
-                    csvValue(payment[10]),
-                    csvValue(payment[11]),
-                    csvValue(payment[12]),
-                    csvValue(payment[13]),
-                    csvValue(payment[14])
-                ));
+                writeCsvRow(writer, revisionPaymentValues(iterator.next()));
             }
         }
         writer.flush();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void exportRevisionExcel(UUID revisionId, OutputStream outputStream) throws IOException {
+        validateRevisionForExport(revisionId);
+        SXSSFWorkbook workbook = new SXSSFWorkbook(100);
+        try (workbook) {
+            workbook.setCompressTempFiles(true);
+            Sheet sheet = workbook.createSheet("Payments");
+            Row headerRow = sheet.createRow(0);
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            var headerStyle = workbook.createCellStyle();
+            headerStyle.setFont(headerFont);
+            for (int columnIndex = 0; columnIndex < REVISION_EXPORT_HEADERS.size(); columnIndex++) {
+                var cell = headerRow.createCell(columnIndex);
+                cell.setCellValue(REVISION_EXPORT_HEADERS.get(columnIndex));
+                cell.setCellStyle(headerStyle);
+            }
+
+            int rowIndex = 1;
+            try (Stream<Object[]> payments = iuvRendicontatiRepository.streamRevisionPayments(revisionId.toString())) {
+                var iterator = payments.iterator();
+                while (iterator.hasNext()) {
+                    if (rowIndex >= SpreadsheetVersion.EXCEL2007.getMaxRows()) {
+                        throw new IOException("La revisione supera il numero massimo di righe supportato da Excel");
+                    }
+                    Row row = sheet.createRow(rowIndex++);
+                    List<String> values = revisionPaymentValues(iterator.next());
+                    for (int columnIndex = 0; columnIndex < values.size(); columnIndex++) {
+                        row.createCell(columnIndex).setCellValue(values.get(columnIndex));
+                    }
+                }
+            }
+            workbook.write(outputStream);
+            outputStream.flush();
+        } finally {
+            workbook.dispose();
+        }
+    }
+
+    private void validateRevisionForExport(UUID revisionId) {
+        FdrFlussiRendicontazione revision = flussiRepository
+            .findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata"));
+        if (!isBusinessDayComplete(revision.getDateInserted())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati FDR della giornata non sono completi");
+        }
+    }
+
+    private List<String> revisionPaymentValues(Object[] payment) {
+        return List.of(
+            csvValue(payment[0]),
+            csvValue(payment[1]),
+            csvValue(payment[2]),
+            csvValue(payment[3]),
+            csvValue(payment[4]),
+            csvValue(payment[5]),
+            csvValue(payment[6]),
+            csvValue(payment[7]),
+            csvValue(payment[8]),
+            csvValue(payment[9]),
+            csvValue(payment[10]),
+            csvValue(payment[11]),
+            csvValue(payment[12]),
+            csvValue(payment[13]),
+            csvValue(payment[14])
+        );
     }
 
     private String csvValue(Object value) {

@@ -25,6 +25,7 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDatasetStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import java.util.stream.Stream;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.data.domain.Page;
@@ -249,7 +251,7 @@ class FdrServiceImplTest {
         revision.setCausale("Settlement");
         revision.setAllDates("2026-11-15,2026-11-16");
 
-        when(repository.findByUniqueId(revisionId.toString())).thenReturn(Optional.of(revision));
+        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(revision));
         when(repository.countByIdFlusso("FLOW-42")).thenReturn(2L);
         when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
             businessDay,
@@ -271,7 +273,7 @@ class FdrServiceImplTest {
     @Test
     void getRevisionReturnsNotFoundWhenUniqueIdDoesNotExist() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
-        when(repository.findByUniqueId(revisionId.toString())).thenReturn(Optional.empty());
+        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getRevision(revisionId))
             .isInstanceOf(ResponseStatusException.class)
@@ -291,7 +293,7 @@ class FdrServiceImplTest {
             businessDay,
             LocalDateTime.of(2026, 11, 15, 10, 0)
         );
-        when(repository.findByUniqueId(revisionId.toString())).thenReturn(Optional.of(revision));
+        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(revision));
         when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
             businessDay,
             List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
@@ -319,7 +321,7 @@ class FdrServiceImplTest {
             businessDay,
             LocalDateTime.of(2026, 11, 15, 10, 0)
         );
-        when(repository.findByUniqueId(revisionId.toString())).thenReturn(Optional.of(revision));
+        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(revision));
         when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
             businessDay,
             List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
@@ -391,7 +393,7 @@ class FdrServiceImplTest {
     @Test
     void searchPaymentsReturnsNotFoundWhenRevisionDoesNotExist() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
-        when(repository.findByUniqueId(revisionId.toString())).thenReturn(Optional.empty());
+        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.searchPayments(revisionId, null, null, null, null, PageRequest.of(0, 50)))
             .isInstanceOf(ResponseStatusException.class)
@@ -411,7 +413,7 @@ class FdrServiceImplTest {
             businessDay,
             LocalDateTime.of(2026, 11, 15, 10, 0)
         );
-        when(repository.findByUniqueId(revisionId.toString())).thenReturn(Optional.of(revision));
+        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(revision));
         when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
             businessDay,
             List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
@@ -448,10 +450,61 @@ class FdrServiceImplTest {
     }
 
     @Test
+    void exportRevisionExcelStreamsPaymentsInXlsxWorkbook() throws Exception {
+        UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
+        LocalDate businessDay = LocalDate.of(2026, 11, 15);
+        FdrFlussiRendicontazione revision = revision(
+            1L,
+            "FLOW-42",
+            revisionId.toString(),
+            businessDay,
+            LocalDateTime.of(2026, 11, 15, 10, 0)
+        );
+        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(revision));
+        when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
+            businessDay,
+            List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
+        )).thenReturn(List.of(
+            ingestionStatus(2L, "IUV_RENDICONTATI", "COMPLETED_WITH_WARNING"),
+            ingestionStatus(1L, "FLUSSI_RENDICONTAZIONE", "COMPLETED")
+        ));
+        when(paymentsRepository.streamRevisionPayments(revisionId.toString())).thenReturn(Stream.<Object[]>of(new Object[] {
+            17L,
+            revisionId.toString(),
+            "FLOW-42",
+            "IUV-01",
+            "IUR-01",
+            new BigDecimal("12.50"),
+            0,
+            LocalDateTime.of(2026, 11, 15, 10, 35),
+            2,
+            LocalDateTime.of(2026, 11, 15, 9, 0),
+            "PSP-1",
+            "INTERMEDIARY-1",
+            LocalDateTime.of(2026, 11, 15, 10, 0),
+            "80000000001",
+            businessDay
+        }));
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        service.exportRevisionExcel(revisionId, output);
+
+        try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(output.toByteArray()))) {
+            var sheet = workbook.getSheet("Payments");
+            assertThat(sheet.getPhysicalNumberOfRows()).isEqualTo(2);
+            assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("recordId");
+            assertThat(sheet.getRow(0).getCell(14).getStringCellValue()).isEqualTo("dateInserted");
+            assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo("17");
+            assertThat(sheet.getRow(1).getCell(5).getStringCellValue()).isEqualTo("12.50");
+            assertThat(sheet.getRow(1).getCell(14).getStringCellValue()).isEqualTo("2026-11-15");
+        }
+    }
+
+    @Test
     void exportRevisionCsvReturnsConflictBeforeWritingForIncompleteDay() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
         LocalDate businessDay = LocalDate.of(2026, 11, 15);
-        when(repository.findByUniqueId(revisionId.toString())).thenReturn(Optional.of(
+        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(
             revision(
                 1L,
                 "FLOW-42",

@@ -65,6 +65,8 @@ public interface FdrService {
 
     void exportRevisionCsv(UUID revisionId, OutputStream outputStream) throws IOException;
 
+    void exportRevisionExcel(UUID revisionId, OutputStream outputStream) throws IOException;
+
     ReingestionBatchDTO createReingestion(List<LocalDate> businessDays);
 
     Page<ReingestionBatchDTO> listReingestions(FdrAsyncStatus status, Pageable pageable);

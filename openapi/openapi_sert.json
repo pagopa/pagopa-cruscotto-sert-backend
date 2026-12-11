@@ -3488,12 +3488,63 @@
         }
       }
     },
-    "/api/fdr/flow-revisions/{revisionId}/export": {
+    "/api/fdr/flow-revisions/{revisionId}/export/excel": {
       "get": {
         "tags": [
           "fdr-search-admin-jwt-token-resource"
         ],
-        "operationId": "exportRevision",
+        "operationId": "exportRevisionExcel",
+        "parameters": [
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "5XX": {
+            "description": "Server error codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailWithCause"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailWithCause"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamingResponseBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fdr/flow-revisions/{revisionId}/export/csv": {
+      "get": {
+        "tags": [
+          "fdr-search-admin-jwt-token-resource"
+        ],
+        "operationId": "exportRevisionCsv",
         "parameters": [
           {
             "name": "revisionId",

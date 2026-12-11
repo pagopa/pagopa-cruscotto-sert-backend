@@ -173,8 +173,8 @@ public class FdrSearchAdminSubKeyResource {
         return paginatedResponse(fdrService.searchIngestionEvents(businessDay, correlationId, severity, eventCode, pageable));
     }
 
-    @GetMapping(value = "/fdr/flow-revisions/{revisionId}/export", produces = "text/csv")
-    public ResponseEntity<StreamingResponseBody> exportRevision(@PathVariable UUID revisionId) {
+    @GetMapping(value = "/fdr/flow-revisions/{revisionId}/export/csv", produces = "text/csv")
+    public ResponseEntity<StreamingResponseBody> exportRevisionCsv(@PathVariable UUID revisionId) {
         fdrService.getRevision(revisionId);
         StreamingResponseBody body = outputStream -> fdrService.exportRevisionCsv(revisionId, outputStream);
         return ResponseEntity.ok()
@@ -183,6 +183,22 @@ public class FdrSearchAdminSubKeyResource {
                 ContentDisposition.builder("attachment").filename("fdr-revision-" + revisionId + ".csv").build().toString()
             )
             .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+            .body(body);
+    }
+
+    @GetMapping(
+        value = "/fdr/flow-revisions/{revisionId}/export/excel",
+        produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    public ResponseEntity<StreamingResponseBody> exportRevisionExcel(@PathVariable UUID revisionId) {
+        fdrService.getRevision(revisionId);
+        StreamingResponseBody body = outputStream -> fdrService.exportRevisionExcel(revisionId, outputStream);
+        return ResponseEntity.ok()
+            .header(
+                HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.builder("attachment").filename("fdr-revision-" + revisionId + ".xlsx").build().toString()
+            )
+            .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
             .body(body);
     }
 
