@@ -8,7 +8,6 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionEventDTO;
-import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
 import java.time.LocalDate;
@@ -52,14 +51,6 @@ public interface FdrService {
         String iur,
         BigDecimal amount,
         String creditorInstitutionId,
-        Pageable pageable
-    );
-
-    Page<OccurrenceResultDTO> searchOccurrences(
-        FdrSearchedBy searchedBy,
-        String searchedValue,
-        LocalDate businessDayFrom,
-        LocalDate businessDayTo,
         Pageable pageable
     );
 

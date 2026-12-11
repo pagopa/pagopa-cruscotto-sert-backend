@@ -308,11 +308,14 @@ public final class PaymentUtil {
                     case "flowId" -> "idFlusso";
                     case "flowDateTime" -> "dataOraFlusso";
                     case "settlementDate" -> "dataRegolamento";
-                    case "pspId" -> "psp";
-                    case "pspIntermediaryId" -> "intPsp";
+                    case "pspCode" -> "apsp.codice";
+                    case "pspDescription" -> "apsp.description";
+                    case "pspIntermediaryCode" -> "aipsp.codice";
+                    case "pspIntermediaryDescription" -> "aipsp.description";
                     case "paymentsCount" -> "numPagamenti";
                     case "paidAmount" -> "sommaVersata";
-                    case "creditorInstitutionId" -> "idDominio";
+                    case "creditorInstitutionId" -> "ape.codice";
+                    case "creditorInstitutionDescription" -> "ape.description";
                     case "revisionNumber" -> "insertedTimestamp";
                     case "totalFlowRevisions" -> "idFlusso";
                     case "insertedTimestamp", "dateInserted", "id" -> order.getProperty();
@@ -348,10 +351,13 @@ public final class PaymentUtil {
                     case "revisionId" -> "uniqueId";
                     case "flowId" -> "idFlusso";
                     case "flowDateTime" -> "dataOraFlusso";
-                    case "pspId" -> "psp";
-                    case "pspIntermediaryId" -> "intPsp";
+                    case "pspCode" -> "apsp.codice";
+                    case "pspDescription" -> "apsp.description";
+                    case "pspIntermediaryCode" -> "aipsp.codice";
+                    case "pspIntermediaryDescription" -> "aipsp.description";
                     case "paidAmount" -> "importo";
-                    case "creditorInstitutionId" -> "idDominio";
+                    case "creditorInstitutionId" -> "ape.codice";
+                    case "creditorInstitutionDescription" -> "ape.description";
                     case "revisionNumber" -> "dataOraFlusso";
                     case "insertedTimestamp", "dateInserted", "id" -> order.getProperty();
                     default -> throw new ResponseStatusException(

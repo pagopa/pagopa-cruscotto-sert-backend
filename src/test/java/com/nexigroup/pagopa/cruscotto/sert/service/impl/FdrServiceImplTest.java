@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.nexigroup.pagopa.cruscotto.sert.domain.AnagIntermediarioPsp;
+import com.nexigroup.pagopa.cruscotto.sert.domain.AnagPaEmittente;
+import com.nexigroup.pagopa.cruscotto.sert.domain.AnagPsp;
 import com.nexigroup.pagopa.cruscotto.sert.domain.FdrFlussiRendicontazione;
 import com.nexigroup.pagopa.cruscotto.sert.domain.FdrIngestionBatch;
 import com.nexigroup.pagopa.cruscotto.sert.domain.FdrIngestionEvent;
@@ -23,7 +26,6 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrEventLevel;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrReingestionDayStatus;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDatasetStatusDTO;
-import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -101,6 +103,12 @@ class FdrServiceImplTest {
             .isEqualTo(java.util.UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000002"));
         assertThat(result.getContent().get(0).getRevisionNumber()).isEqualTo(2);
         assertThat(result.getContent().get(0).getTotalFlowRevisions()).isEqualTo(2);
+        assertThat(result.getContent().get(0).getPspCode()).isEqualTo("PSP-1");
+        assertThat(result.getContent().get(0).getPspDescription()).isEqualTo("Payment service provider");
+        assertThat(result.getContent().get(0).getPspIntermediaryCode()).isEqualTo("INTERMEDIARY-1");
+        assertThat(result.getContent().get(0).getPspIntermediaryDescription()).isEqualTo("PSP intermediary");
+        assertThat(result.getContent().get(0).getCreditorInstitutionId()).isEqualTo("80000000001");
+        assertThat(result.getContent().get(0).getCreditorInstitutionDescription()).isEqualTo("Creditor institution");
     }
 
     @Test
@@ -138,9 +146,12 @@ class FdrServiceImplTest {
             .insertedTimestamp(flowDateTime.plusHours(1))
             .dataOraFlusso(flowDateTime)
             .dataRegolamento(LocalDateTime.of(2026, 11, 18, 12, 30))
-            .idDominio("FLOW-PA")
-            .psp("FLOW-PSP")
-            .intPsp("FLOW-INTERMEDIARY")
+            .paEmittenteId(2)
+            .pspId((short) 2)
+            .intermediarioPspId((short) 2)
+            .anagPaEmittente(anagPa("FLOW-PA"))
+            .anagPsp(anagPsp("FLOW-PSP"))
+            .anagIntermediarioPsp(anagIntermediario("FLOW-INTERMEDIARY"))
             .numPagamenti(42)
             .sommaVersata(new BigDecimal("900.00"))
             .build();
@@ -153,9 +164,12 @@ class FdrServiceImplTest {
             .dateInserted(LocalDate.of(2026, 11, 17))
             .insertedTimestamp(LocalDateTime.of(2026, 11, 19, 8, 15))
             .dataOraFlusso(flowDateTime)
-            .idDominio("PAYMENT-PA")
-            .psp("PAYMENT-PSP")
-            .intPsp("PAYMENT-INTERMEDIARY")
+            .paEmittenteId(3)
+            .pspId((short) 3)
+            .intermediarioPspId((short) 3)
+            .anagPaEmittente(anagPa("PAYMENT-PA"))
+            .anagPsp(anagPsp("PAYMENT-PSP"))
+            .anagIntermediarioPsp(anagIntermediario("PAYMENT-INTERMEDIARY"))
             .build();
         PageRequest pageable = PageRequest.of(0, 20);
         PageRequest queryPageable = PageRequest.of(0, 20, Sort.by(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("id")));
@@ -184,9 +198,11 @@ class FdrServiceImplTest {
         assertThat(result.getContent().get(0).getFlowId()).isEqualTo(payment.getIdFlusso());
         assertThat(result.getContent().get(0).getInsertedTimestamp()).isEqualTo(payment.getInsertedTimestamp());
         assertThat(result.getContent().get(0).getFlowDateTime()).isEqualTo(payment.getDataOraFlusso());
-        assertThat(result.getContent().get(0).getPspId()).isEqualTo("PAYMENT-PSP");
-        assertThat(result.getContent().get(0).getPspIntermediaryId()).isEqualTo("PAYMENT-INTERMEDIARY");
+        assertThat(result.getContent().get(0).getPspCode()).isEqualTo("PAYMENT-PSP");
+        assertThat(result.getContent().get(0).getPspDescription()).isEqualTo("Payment service provider");
+        assertThat(result.getContent().get(0).getPspIntermediaryCode()).isEqualTo("PAYMENT-INTERMEDIARY");
         assertThat(result.getContent().get(0).getCreditorInstitutionId()).isEqualTo("PAYMENT-PA");
+        assertThat(result.getContent().get(0).getCreditorInstitutionDescription()).isEqualTo("Creditor institution");
         assertThat(result.getContent().get(0).getDateInserted()).isEqualTo(payment.getDateInserted());
         assertThat(result.getContent().get(0).getRevisionNumber()).isEqualTo(2);
         assertThat(result.getContent().get(0).getTotalFlowRevisions()).isEqualTo(2);
@@ -352,9 +368,12 @@ class FdrServiceImplTest {
             .idsp(2)
             .idFlusso("FLOW-42")
             .dataOraFlusso(LocalDateTime.of(2026, 11, 15, 9, 0))
-            .idDominio("80000000001")
-            .psp("PSP-1")
-            .intPsp("INTERMEDIARY-1")
+            .paEmittenteId(1)
+            .pspId((short) 1)
+            .intermediarioPspId((short) 1)
+            .anagPaEmittente(anagPa("80000000001"))
+            .anagPsp(anagPsp("PSP-1"))
+            .anagIntermediarioPsp(anagIntermediario("INTERMEDIARY-1"))
             .uniqueId(revisionId.toString())
             .insertedTimestamp(LocalDateTime.of(2026, 11, 15, 10, 0))
             .build();
@@ -387,6 +406,12 @@ class FdrServiceImplTest {
         assertThat(row.getOutcomeCode()).isZero();
         assertThat(row.getPaymentOutcomeDate()).isEqualTo(LocalDateTime.of(2026, 11, 15, 10, 35));
         assertThat(row.getIdsp()).isEqualTo(2);
+        assertThat(row.getPspCode()).isEqualTo("PSP-1");
+        assertThat(row.getPspDescription()).isEqualTo("Payment service provider");
+        assertThat(row.getPspIntermediaryCode()).isEqualTo("INTERMEDIARY-1");
+        assertThat(row.getPspIntermediaryDescription()).isEqualTo("PSP intermediary");
+        assertThat(row.getCreditorInstitutionId()).isEqualTo("80000000001");
+        assertThat(row.getCreditorInstitutionDescription()).isEqualTo("Creditor institution");
         assertThat(row.getDateInserted()).isEqualTo(businessDay);
     }
 
@@ -433,9 +458,12 @@ class FdrServiceImplTest {
             2,
             LocalDateTime.of(2026, 11, 15, 9, 0),
             "PSP-1",
+            "Payment service provider",
             "INTERMEDIARY-1",
+            "PSP intermediary",
             LocalDateTime.of(2026, 11, 15, 10, 0),
             "80000000001",
+            "Creditor institution",
             businessDay
         }));
 
@@ -446,7 +474,7 @@ class FdrServiceImplTest {
         assertThat(csv).contains("\"recordId\",\"revisionId\",\"flowId\"");
         assertThat(csv).contains("\"17\",\"" + revisionId + "\",\"FLOW-42\",\"IUV,\"\"01\"");
         assertThat(csv).contains("\"12.50\"");
-        assertThat(csv).contains("\"80000000001\",\"2026-11-15\"");
+        assertThat(csv).contains("\"80000000001\",\"Creditor institution\",\"2026-11-15\"");
     }
 
     @Test
@@ -480,9 +508,12 @@ class FdrServiceImplTest {
             2,
             LocalDateTime.of(2026, 11, 15, 9, 0),
             "PSP-1",
+            "Payment service provider",
             "INTERMEDIARY-1",
+            "PSP intermediary",
             LocalDateTime.of(2026, 11, 15, 10, 0),
             "80000000001",
+            "Creditor institution",
             businessDay
         }));
 
@@ -493,10 +524,10 @@ class FdrServiceImplTest {
             var sheet = workbook.getSheet("Payments");
             assertThat(sheet.getPhysicalNumberOfRows()).isEqualTo(2);
             assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("recordId");
-            assertThat(sheet.getRow(0).getCell(14).getStringCellValue()).isEqualTo("dateInserted");
+            assertThat(sheet.getRow(0).getCell(17).getStringCellValue()).isEqualTo("dateInserted");
             assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo("17");
             assertThat(sheet.getRow(1).getCell(5).getStringCellValue()).isEqualTo("12.50");
-            assertThat(sheet.getRow(1).getCell(14).getStringCellValue()).isEqualTo("2026-11-15");
+            assertThat(sheet.getRow(1).getCell(17).getStringCellValue()).isEqualTo("2026-11-15");
         }
     }
 
@@ -853,16 +884,9 @@ class FdrServiceImplTest {
     }
 
     @Test
-    void searchOccurrencesMapsJoinedRowsAndUsesExactIuvAndDateFilters() {
+    void searchReportedPaymentsMapsPaymentAndFiltersByPaymentAnagrafica() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
         LocalDate businessDay = LocalDate.of(2026, 11, 15);
-        FdrFlussiRendicontazione revision = revision(
-            1L,
-            "FLOW-42",
-            revisionId.toString(),
-            businessDay,
-            LocalDateTime.of(2026, 11, 15, 10, 0)
-        );
         FdrIuvRendicontati payment = FdrIuvRendicontati.builder()
             .id(17L)
             .dateInserted(businessDay)
@@ -874,27 +898,18 @@ class FdrServiceImplTest {
             .idsp(2)
             .idFlusso("FLOW-42")
             .dataOraFlusso(LocalDateTime.of(2026, 11, 15, 9, 0))
-            .idDominio("80000000001")
-            .psp("PSP-1")
-            .intPsp("INTERMEDIARY-1")
+            .paEmittenteId(1)
+            .pspId((short) 1)
+            .intermediarioPspId((short) 1)
+            .anagPaEmittente(anagPa("80000000001"))
+            .anagPsp(anagPsp("PSP-1"))
+            .anagIntermediarioPsp(anagIntermediario("INTERMEDIARY-1"))
             .uniqueId(revisionId.toString())
             .insertedTimestamp(LocalDateTime.of(2026, 11, 15, 10, 0))
             .build();
         PageRequest pageable = PageRequest.of(0, 50);
         PageRequest queryPageable = PageRequest.of(0, 50, Sort.by(Sort.Order.asc("id")));
-        when(paymentsRepository.searchOccurrences(
-            "IUV-01",
-            null,
-            businessDay,
-            businessDay,
-            null,
-            queryPageable
-        )).thenReturn(new PageImpl<>(
-            List.<Object[]>of(new Object[] { payment, revision, 3L }),
-            queryPageable,
-            1
-        ));
-        when(paymentsRepository.searchOccurrences(
+        when(paymentsRepository.searchReportedPayments(
             "IUV-01",
             null,
             businessDay,
@@ -902,65 +917,27 @@ class FdrServiceImplTest {
             "80000000001",
             queryPageable
         )).thenReturn(new PageImpl<>(
-            List.<Object[]>of(new Object[] { payment, revision, 3L }),
+            List.of(payment),
             queryPageable,
             1
         ));
 
-        Page<OccurrenceResultDTO> result = service.searchOccurrences(
+        Page<ReportedPaymentRowDTO> result = service.searchReportedPayments(
             FdrSearchedBy.IUV,
             "IUV-01",
             businessDay,
             businessDay,
+            "80000000001",
             pageable
         );
 
         assertThat(result.getContent()).hasSize(1);
-        OccurrenceResultDTO occurrence = result.getContent().get(0);
-        assertThat(occurrence.getSearchedBy()).isEqualTo(FdrSearchedBy.IUV);
-        assertThat(occurrence.getSearchedValue()).isEqualTo("IUV-01");
-        assertThat(occurrence.getFlow().getRevisionId()).isEqualTo(revisionId);
-        assertThat(occurrence.getFlow().getRevisionNumber()).isNull();
-        assertThat(occurrence.getFlow().getTotalFlowRevisions()).isEqualTo(3);
-        assertThat(occurrence.getReportedPayment().getRecordId()).isEqualTo(17L);
-        assertThat(occurrence.getReportedPayment().getIuv()).isEqualTo("IUV-01");
-        assertThat(occurrence.getTotalFlowRevisions()).isEqualTo(3);
-
-        Page<ReportedPaymentRowDTO> payments = service.searchReportedPayments(
-            FdrSearchedBy.IUV,
-            "IUV-01",
-            businessDay,
-            businessDay,
-            "80000000001",
-            pageable
-        );
-        assertThat(payments.getContent()).hasSize(1);
-        assertThat(payments.getContent().get(0).getFlowId()).isEqualTo("FLOW-42");
-        assertThat(payments.getContent().get(0).getCreditorInstitutionId()).isEqualTo("80000000001");
-    }
-
-    @Test
-    void searchOccurrencesUsesIurFilter() {
-        PageRequest pageable = PageRequest.of(0, 50);
-        PageRequest queryPageable = PageRequest.of(0, 50, Sort.by(Sort.Order.asc("id")));
-        when(paymentsRepository.searchOccurrences(null, "IUR-01", null, null, null, queryPageable))
-            .thenReturn(Page.empty(queryPageable));
-
-        assertThat(service.searchOccurrences(FdrSearchedBy.IUR, "IUR-01", null, null, pageable)).isEmpty();
-    }
-
-    @Test
-    void searchOccurrencesRejectsReversedDateRange() {
-        LocalDate from = LocalDate.of(2026, 11, 20);
-        LocalDate to = LocalDate.of(2026, 11, 10);
-
-        assertThatThrownBy(() ->
-            service.searchOccurrences(FdrSearchedBy.IUR, "IUR-01", from, to, PageRequest.of(0, 50))
-        )
-            .isInstanceOf(ResponseStatusException.class)
-            .satisfies(exception ->
-                assertThat(((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST)
-            );
+        ReportedPaymentRowDTO resultRow = result.getContent().get(0);
+        assertThat(resultRow.getRecordId()).isEqualTo(17L);
+        assertThat(resultRow.getRevisionId()).isEqualTo(revisionId);
+        assertThat(resultRow.getIuv()).isEqualTo("IUV-01");
+        assertThat(resultRow.getPspCode()).isEqualTo("PSP-1");
+        assertThat(resultRow.getCreditorInstitutionId()).isEqualTo("80000000001");
     }
 
     @Test
@@ -1104,11 +1081,26 @@ class FdrServiceImplTest {
             .insertedTimestamp(insertedTimestamp)
             .dataOraFlusso(insertedTimestamp)
             .dataRegolamento(insertedTimestamp)
-            .idDominio("80000000001")
-            .psp("PSP-1")
-            .intPsp("INTERMEDIARY-1")
+            .paEmittenteId(1)
+            .pspId((short) 1)
+            .intermediarioPspId((short) 1)
+            .anagPaEmittente(anagPa("80000000001"))
+            .anagPsp(anagPsp("PSP-1"))
+            .anagIntermediarioPsp(anagIntermediario("INTERMEDIARY-1"))
             .numPagamenti(3)
             .sommaVersata(new BigDecimal("12.50"))
             .build();
+    }
+
+    private AnagPaEmittente anagPa(String codice) {
+        return AnagPaEmittente.builder().id(1L).codice(codice).description("Creditor institution").build();
+    }
+
+    private AnagPsp anagPsp(String codice) {
+        return AnagPsp.builder().id((short) 1).codice(codice).description("Payment service provider").build();
+    }
+
+    private AnagIntermediarioPsp anagIntermediario(String codice) {
+        return AnagIntermediarioPsp.builder().id((short) 1).codice(codice).description("PSP intermediary").build();
     }
 }

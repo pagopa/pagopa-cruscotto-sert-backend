@@ -28,11 +28,14 @@ public class ReportedPaymentRowDTO implements Serializable {
     private Integer idsp;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private LocalDateTime flowDateTime;
-    private String pspId;
-    private String pspIntermediaryId;
+    private String pspCode;
+    private String pspDescription;
+    private String pspIntermediaryCode;
+    private String pspIntermediaryDescription;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private LocalDateTime insertedTimestamp;
     private String creditorInstitutionId;
+    private String creditorInstitutionDescription;
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate dateInserted;
 }

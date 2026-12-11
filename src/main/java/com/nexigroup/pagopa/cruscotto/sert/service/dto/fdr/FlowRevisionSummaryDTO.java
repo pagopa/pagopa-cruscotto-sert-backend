@@ -24,10 +24,13 @@ public class FlowRevisionSummaryDTO implements Serializable {
     private LocalDateTime flowDateTime;
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private LocalDateTime settlementDate;
-    private String pspId;
-    private String pspIntermediaryId;
+    private String pspCode;
+    private String pspDescription;
+    private String pspIntermediaryCode;
+    private String pspIntermediaryDescription;
     private BigDecimal paidAmount;
     private String creditorInstitutionId;
+    private String creditorInstitutionDescription;
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate dateInserted;
     private Integer paymentsCount;

@@ -2,12 +2,16 @@ package com.nexigroup.pagopa.cruscotto.sert.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
@@ -62,18 +66,38 @@ public class FdrIuvRendicontati {
     @Column(name = "data_ora_flusso")
     private LocalDateTime dataOraFlusso;
 
-    @Column(name = "id_dominio", length = 11)
-    private String idDominio;
+    @Column(name = "pa_emittente_id")
+    private Integer paEmittenteId;
 
-    @Column(name = "psp", length = 15)
-    private String psp;
+    @Column(name = "psp_id")
+    private Short pspId;
 
-    @Column(name = "int_psp", length = 35)
-    private String intPsp;
+    @Column(name = "intermediario_psp_id")
+    private Short intermediarioPspId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pa_emittente_id", referencedColumnName = "ID", insertable = false, updatable = false)
+    private AnagPaEmittente anagPaEmittente;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "psp_id", referencedColumnName = "ID", insertable = false, updatable = false)
+    private AnagPsp anagPsp;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+        name = "intermediario_psp_id",
+        referencedColumnName = "ID",
+        insertable = false,
+        updatable = false
+    )
+    private AnagIntermediarioPsp anagIntermediarioPsp;
 
     @Column(name = "unique_id", length = 36)
     private String uniqueId;
 
     @Column(name = "inserted_timestamp")
     private LocalDateTime insertedTimestamp;
+
+    @Column(name = "ingested_at", nullable = false, insertable = false, updatable = false)
+    private Instant ingestedAt;
 }

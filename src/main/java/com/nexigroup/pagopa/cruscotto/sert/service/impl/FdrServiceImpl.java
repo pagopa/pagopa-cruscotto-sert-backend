@@ -24,7 +24,6 @@ import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FdrSearchedBy;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDayStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionDatasetStatusDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.IngestionEventDTO;
-import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.OccurrenceResultDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionBatchDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReingestionDayItemDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
@@ -79,10 +78,13 @@ public class FdrServiceImpl implements FdrService {
         "paymentOutcomeDate",
         "idsp",
         "flowDateTime",
-        "pspId",
-        "pspIntermediaryId",
+        "pspCode",
+        "pspDescription",
+        "pspIntermediaryCode",
+        "pspIntermediaryDescription",
         "insertedTimestamp",
         "creditorInstitutionId",
+        "creditorInstitutionDescription",
         "dateInserted"
     );
 
@@ -200,10 +202,25 @@ public class FdrServiceImpl implements FdrService {
                 .insertedTimestamp(payment.getInsertedTimestamp())
                 .flowDateTime(payment.getDataOraFlusso())
                 .settlementDate(revision.getDataRegolamento())
-                .pspId(payment.getPsp())
-                .pspIntermediaryId(payment.getIntPsp())
+                .pspCode(payment.getAnagPsp() == null ? null : payment.getAnagPsp().getCodice())
+                .pspDescription(payment.getAnagPsp() == null ? null : payment.getAnagPsp().getDescription())
+                .pspIntermediaryCode(
+                    payment.getAnagIntermediarioPsp() == null
+                        ? null
+                        : payment.getAnagIntermediarioPsp().getCodice()
+                )
+                .pspIntermediaryDescription(
+                    payment.getAnagIntermediarioPsp() == null
+                        ? null
+                        : payment.getAnagIntermediarioPsp().getDescription()
+                )
                 .paidAmount(payment.getImporto())
-                .creditorInstitutionId(payment.getIdDominio())
+                .creditorInstitutionId(
+                    payment.getAnagPaEmittente() == null ? null : payment.getAnagPaEmittente().getCodice()
+                )
+                .creditorInstitutionDescription(
+                    payment.getAnagPaEmittente() == null ? null : payment.getAnagPaEmittente().getDescription()
+                )
                 .dateInserted(payment.getDateInserted())
                 .paymentsCount(revision.getNumPagamenti())
                 .revisionNumber(revisionIndex + 1)
@@ -272,10 +289,23 @@ public class FdrServiceImpl implements FdrService {
             .totalFlowRevisions(totalRevisions)
             .flowDateTime(revision.getDataOraFlusso())
             .settlementDate(revision.getDataRegolamento())
-            .pspId(revision.getPsp())
-            .pspIntermediaryId(revision.getIntPsp())
+            .pspCode(revision.getAnagPsp() == null ? null : revision.getAnagPsp().getCodice())
+            .pspDescription(revision.getAnagPsp() == null ? null : revision.getAnagPsp().getDescription())
+            .pspIntermediaryCode(
+                revision.getAnagIntermediarioPsp() == null ? null : revision.getAnagIntermediarioPsp().getCodice()
+            )
+            .pspIntermediaryDescription(
+                revision.getAnagIntermediarioPsp() == null
+                    ? null
+                    : revision.getAnagIntermediarioPsp().getDescription()
+            )
             .paidAmount(revision.getSommaVersata())
-            .creditorInstitutionId(revision.getIdDominio())
+            .creditorInstitutionId(
+                revision.getAnagPaEmittente() == null ? null : revision.getAnagPaEmittente().getCodice()
+            )
+            .creditorInstitutionDescription(
+                revision.getAnagPaEmittente() == null ? null : revision.getAnagPaEmittente().getDescription()
+            )
             .dateInserted(revision.getDateInserted())
             .paymentsCount(revision.getNumPagamenti())
             .build();
@@ -350,27 +380,27 @@ public class FdrServiceImpl implements FdrService {
             .paymentOutcomeDate(payment.getDataEsitoSingoloPagamento())
             .idsp(payment.getIdsp())
             .flowDateTime(payment.getDataOraFlusso())
-            .pspId(payment.getPsp())
-            .pspIntermediaryId(payment.getIntPsp())
+            .pspCode(payment.getAnagPsp() == null ? null : payment.getAnagPsp().getCodice())
+            .pspDescription(payment.getAnagPsp() == null ? null : payment.getAnagPsp().getDescription())
+            .pspIntermediaryCode(
+                payment.getAnagIntermediarioPsp() == null
+                    ? null
+                    : payment.getAnagIntermediarioPsp().getCodice()
+            )
+            .pspIntermediaryDescription(
+                payment.getAnagIntermediarioPsp() == null
+                    ? null
+                    : payment.getAnagIntermediarioPsp().getDescription()
+            )
             .insertedTimestamp(payment.getInsertedTimestamp())
-            .creditorInstitutionId(payment.getIdDominio())
+            .creditorInstitutionId(
+                payment.getAnagPaEmittente() == null ? null : payment.getAnagPaEmittente().getCodice()
+            )
+            .creditorInstitutionDescription(
+                payment.getAnagPaEmittente() == null ? null : payment.getAnagPaEmittente().getDescription()
+            )
             .dateInserted(payment.getDateInserted())
             .build();
-    }
-
-    @Override
-    public Page<OccurrenceResultDTO> searchOccurrences(FdrSearchedBy searchedBy, String searchedValue,
-                                                        LocalDate businessDayFrom, LocalDate businessDayTo, Pageable pageable) {
-        validateIdentifierSearch(searchedBy, searchedValue);
-        if (businessDayFrom != null && businessDayTo != null && businessDayFrom.isAfter(businessDayTo)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo businessDayFrom/businessDayTo non valido");
-        }
-
-        String iuv = searchedBy == FdrSearchedBy.IUV ? searchedValue : null;
-        String iur = searchedBy == FdrSearchedBy.IUR ? searchedValue : null;
-        Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
-        return iuvRendicontatiRepository.searchOccurrences(iuv, iur, businessDayFrom, businessDayTo, null, queryPageable)
-            .map(row -> toOccurrence(row, searchedBy, searchedValue));
     }
 
     @Override
@@ -390,14 +420,14 @@ public class FdrServiceImpl implements FdrService {
         String iuv = searchedBy == FdrSearchedBy.IUV ? searchedValue : null;
         String iur = searchedBy == FdrSearchedBy.IUR ? searchedValue : null;
         Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
-        return iuvRendicontatiRepository.searchOccurrences(
+        return iuvRendicontatiRepository.searchReportedPayments(
             iuv,
             iur,
             businessDayFrom,
             businessDayTo,
             creditorInstitutionId,
             queryPageable
-        ).map(row -> toReportedPayment((FdrIuvRendicontati) row[0]));
+        ).map(this::toReportedPayment);
     }
 
     private void validateIdentifierSearch(FdrSearchedBy searchedBy, String searchedValue) {
@@ -410,20 +440,6 @@ public class FdrServiceImpl implements FdrService {
         if (businessDayFrom != null && businessDayTo != null && businessDayFrom.isAfter(businessDayTo)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo businessDayFrom/businessDayTo non valido");
         }
-    }
-
-    private OccurrenceResultDTO toOccurrence(Object[] row, FdrSearchedBy searchedBy, String searchedValue) {
-        FdrIuvRendicontati payment = (FdrIuvRendicontati) row[0];
-        FdrFlussiRendicontazione revision = (FdrFlussiRendicontazione) row[1];
-        int totalFlowRevisions = Math.toIntExact(((Number) row[2]).longValue());
-
-        return OccurrenceResultDTO.builder()
-            .searchedBy(searchedBy)
-            .searchedValue(searchedValue)
-            .flow(toSummary(revision, null, totalFlowRevisions))
-            .reportedPayment(toReportedPayment(payment))
-            .totalFlowRevisions(totalFlowRevisions)
-            .build();
     }
 
     @Override
@@ -507,7 +523,10 @@ public class FdrServiceImpl implements FdrService {
             csvValue(payment[11]),
             csvValue(payment[12]),
             csvValue(payment[13]),
-            csvValue(payment[14])
+            csvValue(payment[14]),
+            csvValue(payment[15]),
+            csvValue(payment[16]),
+            csvValue(payment[17])
         );
     }
 

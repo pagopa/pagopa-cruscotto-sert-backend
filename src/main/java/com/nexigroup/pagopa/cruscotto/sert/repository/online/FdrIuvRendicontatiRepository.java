@@ -20,11 +20,14 @@ public interface FdrIuvRendicontatiRepository
     @Query("""
         SELECT p
         FROM FdrIuvRendicontati p
+        LEFT JOIN FETCH p.anagPaEmittente ape
+        LEFT JOIN FETCH p.anagPsp apsp
+        LEFT JOIN FETCH p.anagIntermediarioPsp aipsp
         WHERE p.uniqueId = :revisionId
           AND (CAST(:iuv AS string) IS NULL OR p.iuv = :iuv)
           AND (CAST(:iur AS string) IS NULL OR p.iur = :iur)
           AND (CAST(:amount AS BigDecimal) IS NULL OR p.importo = :amount)
-          AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
+          AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
         """)
     Page<FdrIuvRendicontati> searchPayments(
         @Param("revisionId") String revisionId,
@@ -39,20 +42,26 @@ public interface FdrIuvRendicontatiRepository
         value = """
             SELECT p
             FROM FdrIuvRendicontati p
+            LEFT JOIN FETCH p.anagPaEmittente ape
+            LEFT JOIN FETCH p.anagPsp apsp
+            LEFT JOIN FETCH p.anagIntermediarioPsp aipsp
             WHERE ((CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
                    OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur))
               AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
               AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
-              AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
+              AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
             """,
         countQuery = """
             SELECT COUNT(p.id)
             FROM FdrIuvRendicontati p
+            LEFT JOIN p.anagPaEmittente ape
+            LEFT JOIN p.anagPsp apsp
+            LEFT JOIN p.anagIntermediarioPsp aipsp
             WHERE ((CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
                    OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur))
               AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
               AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
-              AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
+              AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
             """
     )
     Page<FdrIuvRendicontati> searchFlowsByPaymentIdentifier(
@@ -66,9 +75,13 @@ public interface FdrIuvRendicontatiRepository
 
     @Query("""
         SELECT p.id, p.uniqueId, p.idFlusso, p.iuv, p.iur, p.importo, p.codEsito,
-               p.dataEsitoSingoloPagamento, p.idsp, p.dataOraFlusso, p.psp, p.intPsp,
-               p.insertedTimestamp, p.idDominio, p.dateInserted
+               p.dataEsitoSingoloPagamento, p.idsp, p.dataOraFlusso,
+               apsp.codice, apsp.description, aipsp.codice, aipsp.description,
+               p.insertedTimestamp, ape.codice, ape.description, p.dateInserted
         FROM FdrIuvRendicontati p
+        LEFT JOIN p.anagPsp apsp
+        LEFT JOIN p.anagIntermediarioPsp aipsp
+        LEFT JOIN p.anagPaEmittente ape
         WHERE p.uniqueId = :revisionId
         ORDER BY p.id
         """)
@@ -77,60 +90,29 @@ public interface FdrIuvRendicontatiRepository
 
     @Query(
         value = """
-            SELECT p, f,
-                (SELECT COUNT(f2.id)
-                 FROM FdrFlussiRendicontazione f2
-                 WHERE f2.idFlusso = f.idFlusso)
-            FROM FdrIuvRendicontati p, FdrFlussiRendicontazione f
-            WHERE f.uniqueId = p.uniqueId
-              AND (
-                    (CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
-                    OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur)
-                  )
+            SELECT p
+            FROM FdrIuvRendicontati p
+            LEFT JOIN FETCH p.anagPaEmittente ape
+            LEFT JOIN FETCH p.anagPsp apsp
+            LEFT JOIN FETCH p.anagIntermediarioPsp aipsp
+            WHERE ((CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
+                   OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur))
               AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
               AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
-              AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
-              AND 2 = (
-                    SELECT COUNT(DISTINCT s.dataset)
-                    FROM FdrIngestionStatus s
-                    WHERE s.businessDay = p.dateInserted
-                      AND s.dataset IN ('FLUSSI_RENDICONTAZIONE', 'IUV_RENDICONTATI')
-                      AND s.status IN ('COMPLETED', 'COMPLETED_WITH_WARNING')
-                      AND s.id = (
-                            SELECT MAX(latest.id)
-                            FROM FdrIngestionStatus latest
-                            WHERE latest.businessDay = p.dateInserted
-                              AND latest.dataset = s.dataset
-                      )
-                  )
+              AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
             """,
         countQuery = """
-            SELECT COUNT(DISTINCT p.id)
-            FROM FdrIuvRendicontati p, FdrFlussiRendicontazione f
-            WHERE f.uniqueId = p.uniqueId
-              AND (
-                    (CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
-                    OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur)
-                  )
+            SELECT COUNT(p.id)
+            FROM FdrIuvRendicontati p
+            LEFT JOIN p.anagPaEmittente ape
+            WHERE ((CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
+                   OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur))
               AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
               AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
-              AND (CAST(:creditorInstitutionId AS string) IS NULL OR p.idDominio = :creditorInstitutionId)
-              AND 2 = (
-                    SELECT COUNT(DISTINCT s.dataset)
-                    FROM FdrIngestionStatus s
-                    WHERE s.businessDay = p.dateInserted
-                      AND s.dataset IN ('FLUSSI_RENDICONTAZIONE', 'IUV_RENDICONTATI')
-                      AND s.status IN ('COMPLETED', 'COMPLETED_WITH_WARNING')
-                      AND s.id = (
-                            SELECT MAX(latest.id)
-                            FROM FdrIngestionStatus latest
-                            WHERE latest.businessDay = p.dateInserted
-                              AND latest.dataset = s.dataset
-                      )
-                  )
+              AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
             """
     )
-    Page<Object[]> searchOccurrences(
+    Page<FdrIuvRendicontati> searchReportedPayments(
         @Param("iuv") String iuv,
         @Param("iur") String iur,
         @Param("businessDayFrom") LocalDate businessDayFrom,

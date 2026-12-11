@@ -2294,10 +2294,16 @@
             "type": "string",
             "format": "date-time"
           },
-          "pspId": {
+          "pspCode": {
             "type": "string"
           },
-          "pspIntermediaryId": {
+          "pspDescription": {
+            "type": "string"
+          },
+          "pspIntermediaryCode": {
+            "type": "string"
+          },
+          "pspIntermediaryDescription": {
             "type": "string"
           },
           "insertedTimestamp": {
@@ -2305,6 +2311,9 @@
             "format": "date-time"
           },
           "creditorInstitutionId": {
+            "type": "string"
+          },
+          "creditorInstitutionDescription": {
             "type": "string"
           },
           "dateInserted": {
@@ -2373,16 +2382,25 @@
             "type": "string",
             "format": "date-time"
           },
-          "pspId": {
+          "pspCode": {
             "type": "string"
           },
-          "pspIntermediaryId": {
+          "pspDescription": {
+            "type": "string"
+          },
+          "pspIntermediaryCode": {
+            "type": "string"
+          },
+          "pspIntermediaryDescription": {
             "type": "string"
           },
           "paidAmount": {
             "type": "number"
           },
           "creditorInstitutionId": {
+            "type": "string"
+          },
+          "creditorInstitutionDescription": {
             "type": "string"
           },
           "dateInserted": {
@@ -2460,16 +2478,25 @@
             "type": "string",
             "format": "date-time"
           },
-          "pspId": {
+          "pspCode": {
             "type": "string"
           },
-          "pspIntermediaryId": {
+          "pspDescription": {
+            "type": "string"
+          },
+          "pspIntermediaryCode": {
+            "type": "string"
+          },
+          "pspIntermediaryDescription": {
             "type": "string"
           },
           "paidAmount": {
             "type": "number"
           },
           "creditorInstitutionId": {
+            "type": "string"
+          },
+          "creditorInstitutionDescription": {
             "type": "string"
           },
           "dateInserted": {
