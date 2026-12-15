@@ -28,6 +28,27 @@ public final class PaymentUtil {
 
     private final static  Logger log = LoggerFactory.getLogger(PaymentUtil.class);
 
+    public static final List<String> REVISION_EXPORT_HEADERS = List.of(
+        "recordId",
+        "revisionId",
+        "flowId",
+        "iuv",
+        "iur",
+        "amount",
+        "outcomeCode",
+        "paymentOutcomeDate",
+        "idsp",
+        "flowDateTime",
+        "pspCode",
+        "pspDescription",
+        "pspIntermediaryCode",
+        "pspIntermediaryDescription",
+        "insertedTimestamp",
+        "creditorInstitutionId",
+        "creditorInstitutionDescription",
+        "dateInserted"
+    );
+
 
     private PaymentUtil() {
         // Utility class
@@ -351,11 +372,15 @@ public final class PaymentUtil {
                     case "revisionId" -> "uniqueId";
                     case "flowId" -> "idFlusso";
                     case "flowDateTime" -> "dataOraFlusso";
+                    case "iuv" -> "iuv";
+                    case "iur" -> "iur";
+                    case "amount" -> "importo";
                     case "pspCode" -> "apsp.codice";
                     case "pspDescription" -> "apsp.description";
                     case "pspIntermediaryCode" -> "aipsp.codice";
                     case "pspIntermediaryDescription" -> "aipsp.description";
                     case "paidAmount" -> "importo";
+                    case "paymentsCount" -> "flowRevision.numPagamenti";
                     case "creditorInstitutionId" -> "ape.codice";
                     case "creditorInstitutionDescription" -> "ape.description";
                     case "revisionNumber" -> "dataOraFlusso";
@@ -390,8 +415,22 @@ public final class PaymentUtil {
             for (Sort.Order order : sort) {
                 String property = switch (order.getProperty()) {
                     case "recordId" -> "id";
+                    case "revisionId" -> "uniqueId";
+                    case "flowId" -> "idFlusso";
                     case "iuv", "iur" -> order.getProperty();
                     case "amount" -> "importo";
+                    case "outcomeCode" -> "codEsito";
+                    case "paymentOutcomeDate" -> "dataEsitoSingoloPagamento";
+                    case "idsp" -> "idsp";
+                    case "flowDateTime" -> "dataOraFlusso";
+                    case "pspCode" -> "apsp.codice";
+                    case "pspDescription" -> "apsp.description";
+                    case "pspIntermediaryCode" -> "aipsp.codice";
+                    case "pspIntermediaryDescription" -> "aipsp.description";
+                    case "insertedTimestamp" -> "insertedTimestamp";
+                    case "creditorInstitutionId" -> "ape.codice";
+                    case "creditorInstitutionDescription" -> "ape.description";
+                    case "dateInserted" -> "dateInserted";
                     default -> throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Unsupported payment sort property: " + order.getProperty()

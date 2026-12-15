@@ -73,4 +73,78 @@ class PaymentUtilTest {
             .hasMessageContaining("idTransfer cannot be passed");
         assertThat(PaymentUtil.validatePageable(PageRequest.of(0, 10), Map.of())).isNull();
     }
+
+    @Test
+    void mapsPaymentIdentifierFlowSortProperties() {
+        Pageable pageable = PageRequest.of(
+            0,
+            10,
+            Sort.by(
+                Sort.Order.asc("iuv"),
+                Sort.Order.desc("amount"),
+                Sort.Order.asc("iur"),
+                Sort.Order.desc("paymentsCount")
+            )
+        );
+
+        Pageable mapped = PaymentUtil.fdrConvertPageableToDBSearchFlowsByPaymentIdentifier(pageable);
+
+        assertThat(mapped.getSort().getOrderFor("iuv").getDirection()).isEqualTo(Sort.Direction.ASC);
+        assertThat(mapped.getSort().getOrderFor("importo").getDirection()).isEqualTo(Sort.Direction.DESC);
+        assertThat(mapped.getSort().getOrderFor("iur").getDirection()).isEqualTo(Sort.Direction.ASC);
+        assertThat(mapped.getSort().getOrderFor("flowRevision.numPagamenti").getDirection())
+            .isEqualTo(Sort.Direction.DESC);
+    }
+
+    @Test
+    void mapsReportedPaymentDtoSortProperties() {
+        Pageable pageable = PageRequest.of(
+            0,
+            10,
+            Sort.by(
+                Sort.Order.asc("recordId"),
+                Sort.Order.asc("revisionId"),
+                Sort.Order.asc("flowId"),
+                Sort.Order.asc("iuv"),
+                Sort.Order.asc("iur"),
+                Sort.Order.asc("amount"),
+                Sort.Order.asc("outcomeCode"),
+                Sort.Order.asc("paymentOutcomeDate"),
+                Sort.Order.asc("idsp"),
+                Sort.Order.asc("flowDateTime"),
+                Sort.Order.asc("pspCode"),
+                Sort.Order.asc("pspDescription"),
+                Sort.Order.asc("pspIntermediaryCode"),
+                Sort.Order.asc("pspIntermediaryDescription"),
+                Sort.Order.asc("insertedTimestamp"),
+                Sort.Order.asc("creditorInstitutionId"),
+                Sort.Order.asc("creditorInstitutionDescription"),
+                Sort.Order.asc("dateInserted")
+            )
+        );
+
+        Pageable mapped = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
+
+        assertThat(mapped.getSort().stream().map(Sort.Order::getProperty))
+            .containsExactly(
+                "id",
+                "uniqueId",
+                "idFlusso",
+                "iuv",
+                "iur",
+                "importo",
+                "codEsito",
+                "dataEsitoSingoloPagamento",
+                "idsp",
+                "dataOraFlusso",
+                "apsp.codice",
+                "apsp.description",
+                "aipsp.codice",
+                "aipsp.description",
+                "insertedTimestamp",
+                "ape.codice",
+                "ape.description",
+                "dateInserted"
+            );
+    }
 }

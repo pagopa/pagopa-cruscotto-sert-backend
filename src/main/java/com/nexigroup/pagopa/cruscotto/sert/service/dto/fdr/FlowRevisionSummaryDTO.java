@@ -36,4 +36,5 @@ public class FlowRevisionSummaryDTO implements Serializable {
     private Integer paymentsCount;
     private Integer revisionNumber;
     private int totalFlowRevisions;
+    private String allDates;
 }

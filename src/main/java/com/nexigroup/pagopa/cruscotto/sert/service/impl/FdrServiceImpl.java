@@ -67,27 +67,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class FdrServiceImpl implements FdrService {
 
-    private static final List<String> REVISION_EXPORT_HEADERS = List.of(
-        "recordId",
-        "revisionId",
-        "flowId",
-        "iuv",
-        "iur",
-        "amount",
-        "outcomeCode",
-        "paymentOutcomeDate",
-        "idsp",
-        "flowDateTime",
-        "pspCode",
-        "pspDescription",
-        "pspIntermediaryCode",
-        "pspIntermediaryDescription",
-        "insertedTimestamp",
-        "creditorInstitutionId",
-        "creditorInstitutionDescription",
-        "dateInserted"
-    );
-
     private final FdrFlussiRendicontazioneRepository flussiRepository;
     private final FdrIngestionStatusRepository ingestionStatusRepository;
     private final FdrIngestionBatchRepository ingestionBatchRepository;
@@ -225,6 +204,7 @@ public class FdrServiceImpl implements FdrService {
                 .paymentsCount(revision.getNumPagamenti())
                 .revisionNumber(revisionIndex + 1)
                 .totalFlowRevisions(revisions.size())
+                .allDates(revision.getAllDates())
                 .build();
         });
     }
@@ -294,6 +274,7 @@ public class FdrServiceImpl implements FdrService {
             .pspIntermediaryCode(
                 revision.getAnagIntermediarioPsp() == null ? null : revision.getAnagIntermediarioPsp().getCodice()
             )
+            .allDates(revision.getAllDates())
             .pspIntermediaryDescription(
                 revision.getAnagIntermediarioPsp() == null
                     ? null
@@ -352,9 +333,6 @@ public class FdrServiceImpl implements FdrService {
     @Override
     public Page<ReportedPaymentRowDTO> searchPayments(UUID revisionId, String iuv, String iur, BigDecimal amount,
                                                        String creditorInstitutionId, Pageable pageable) {
-        FdrFlussiRendicontazione revision = flussiRepository
-            .findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisione FDR non trovata"));
 
 
         Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
@@ -447,7 +425,7 @@ public class FdrServiceImpl implements FdrService {
     public void exportRevisionCsv(UUID revisionId, OutputStream outputStream) throws IOException {
         validateRevisionForExport(revisionId);
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8));
-        writeCsvRow(writer, REVISION_EXPORT_HEADERS);
+        writeCsvRow(writer, PaymentUtil.REVISION_EXPORT_HEADERS);
 
         try (Stream<Object[]> payments = iuvRendicontatiRepository.streamRevisionPayments(revisionId.toString())) {
             var iterator = payments.iterator();
@@ -471,9 +449,9 @@ public class FdrServiceImpl implements FdrService {
             headerFont.setBold(true);
             var headerStyle = workbook.createCellStyle();
             headerStyle.setFont(headerFont);
-            for (int columnIndex = 0; columnIndex < REVISION_EXPORT_HEADERS.size(); columnIndex++) {
+            for (int columnIndex = 0; columnIndex < PaymentUtil.REVISION_EXPORT_HEADERS.size(); columnIndex++) {
                 var cell = headerRow.createCell(columnIndex);
-                cell.setCellValue(REVISION_EXPORT_HEADERS.get(columnIndex));
+                cell.setCellValue(PaymentUtil.REVISION_EXPORT_HEADERS.get(columnIndex));
                 cell.setCellStyle(headerStyle);
             }
 
