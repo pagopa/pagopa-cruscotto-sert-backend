@@ -92,10 +92,6 @@ public class FdrIuvRendicontati {
     )
     private AnagIntermediarioPsp anagIntermediarioPsp;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "unique_id", referencedColumnName = "unique_id", insertable = false, updatable = false)
-    private FdrFlussiRendicontazione flowRevision;
-
     @Column(name = "unique_id", length = 36)
     private String uniqueId;
 
