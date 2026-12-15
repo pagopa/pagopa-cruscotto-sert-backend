@@ -3,7 +3,7 @@
   "info": {
     "title": "Cruscotto Sert pagoPA backend service API - Subscription Key",
     "description": "API Cruscotto Sert con Subscription Key",
-    "version": "2.2.3-6-fdr_flussi_operazioni"
+    "version": "1.0.0"
   },
   "servers": [
     {
@@ -2418,6 +2418,9 @@
           "totalFlowRevisions": {
             "type": "integer",
             "format": "int32"
+          },
+          "allDates": {
+            "type": "string"
           }
         }
       },
