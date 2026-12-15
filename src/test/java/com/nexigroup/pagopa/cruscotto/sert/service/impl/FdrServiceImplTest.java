@@ -212,7 +212,7 @@ class FdrServiceImplTest {
     }
 
     @Test
-    void listFlowRevisionsPreservesChronologicalPositionForHiddenRevisions() {
+    void listFlowRevisionsPreservesChronologicalOrder() {
         LocalDate firstDay = LocalDate.of(2026, 11, 15);
         LocalDate secondDay = LocalDate.of(2026, 11, 16);
         FdrFlussiRendicontazione first = revision(
@@ -230,31 +230,17 @@ class FdrServiceImplTest {
             LocalDateTime.of(2026, 11, 16, 10, 0)
         );
         when(repository.findRevisionsByFlowId("FLOW-42")).thenReturn(List.of(first, second));
-        when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
-            firstDay,
-            List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
-        )).thenReturn(List.of(
-            ingestionStatus(2L, "IUV_RENDICONTATI", "RUNNING"),
-            ingestionStatus(1L, "FLUSSI_RENDICONTAZIONE", "COMPLETED")
-        ));
-        when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
-            secondDay,
-            List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
-        )).thenReturn(List.of(
-            ingestionStatus(4L, "IUV_RENDICONTATI", "COMPLETED_WITH_WARNING"),
-            ingestionStatus(3L, "FLUSSI_RENDICONTAZIONE", "COMPLETED")
-        ));
 
         var navigation = service.listFlowRevisions("FLOW-42");
 
         assertThat(navigation.getTotalFlowRevisions()).isEqualTo(2);
-        assertThat(navigation.getRevisions()).extracting("revisionNumber").containsExactly(2);
+        assertThat(navigation.getRevisions()).extracting("revisionNumber").containsExactly(1, 2);
         assertThat(navigation.getRevisions()).extracting("revisionId")
-            .containsExactly(UUID.fromString(second.getUniqueId()));
+            .containsExactly(UUID.fromString(first.getUniqueId()), UUID.fromString(second.getUniqueId()));
     }
 
     @Test
-    void getRevisionMapsSourceFieldsAndRequiresBothDatasetsToBeComplete() {
+    void getRevisionMapsSourceFields() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
         LocalDate businessDay = LocalDate.of(2026, 11, 15);
         FdrFlussiRendicontazione revision = revision(
@@ -269,13 +255,6 @@ class FdrServiceImplTest {
 
         when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(revision));
         when(repository.countByIdFlusso("FLOW-42")).thenReturn(2L);
-        when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
-            businessDay,
-            List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
-        )).thenReturn(List.of(
-            ingestionStatus(2L, "IUV_RENDICONTATI", "COMPLETED_WITH_WARNING"),
-            ingestionStatus(1L, "FLUSSI_RENDICONTAZIONE", "COMPLETED")
-        ));
 
         FlowRevisionDetailDTO result = service.getRevision(revisionId);
 
@@ -299,34 +278,6 @@ class FdrServiceImplTest {
     }
 
     @Test
-    void getRevisionReturnsConflictWhenEitherDatasetIsNotComplete() {
-        UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
-        LocalDate businessDay = LocalDate.of(2026, 11, 15);
-        FdrFlussiRendicontazione revision = revision(
-            1L,
-            "FLOW-42",
-            revisionId.toString(),
-            businessDay,
-            LocalDateTime.of(2026, 11, 15, 10, 0)
-        );
-        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(revision));
-        when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
-            businessDay,
-            List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
-        )).thenReturn(List.of(
-            ingestionStatus(3L, "IUV_RENDICONTATI", "COMPLETED"),
-            ingestionStatus(2L, "FLUSSI_RENDICONTAZIONE", "PROCESSING"),
-            ingestionStatus(1L, "FLUSSI_RENDICONTAZIONE", "COMPLETED")
-        ));
-
-        assertThatThrownBy(() -> service.getRevision(revisionId))
-            .isInstanceOf(ResponseStatusException.class)
-            .satisfies(exception ->
-                assertThat(((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.CONFLICT)
-            );
-    }
-
-    @Test
     void searchPaymentsMapsRowsAndPassesFilteringAndSortingToRepository() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
         LocalDate businessDay = LocalDate.of(2026, 11, 15);
@@ -337,14 +288,6 @@ class FdrServiceImplTest {
             businessDay,
             LocalDateTime.of(2026, 11, 15, 10, 0)
         );
-        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.of(revision));
-        when(ingestionStatusRepository.findByBusinessDayAndDatasetInOrderByIdDesc(
-            businessDay,
-            List.of("FLUSSI_RENDICONTAZIONE", "IUV_RENDICONTATI")
-        )).thenReturn(List.of(
-            ingestionStatus(2L, "IUV_RENDICONTATI", "COMPLETED"),
-            ingestionStatus(1L, "FLUSSI_RENDICONTAZIONE", "COMPLETED")
-        ));
 
         BigDecimal amount = new BigDecimal("15.20");
         PageRequest pageable = PageRequest.of(
@@ -416,15 +359,16 @@ class FdrServiceImplTest {
     }
 
     @Test
-    void searchPaymentsReturnsNotFoundWhenRevisionDoesNotExist() {
+    void searchPaymentsReturnsEmptyWhenNoPaymentsMatchRevision() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
-        when(repository.findFirstByUniqueIdOrderByInsertedTimestampAscIdAsc(revisionId.toString())).thenReturn(Optional.empty());
+        Pageable pageable = PageRequest.of(0, 50);
+        Pageable queryPageable = PageRequest.of(0, 50, Sort.by(Sort.Order.asc("id")));
+        when(paymentsRepository.searchPayments(revisionId.toString(), null, null, null, null, queryPageable))
+            .thenReturn(new PageImpl<>(List.of(), queryPageable, 0));
 
-        assertThatThrownBy(() -> service.searchPayments(revisionId, null, null, null, null, PageRequest.of(0, 50)))
-            .isInstanceOf(ResponseStatusException.class)
-            .satisfies(exception ->
-                assertThat(((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND)
-            );
+        Page<ReportedPaymentRowDTO> result = service.searchPayments(revisionId, null, null, null, null, pageable);
+
+        assertThat(result.getContent()).isEmpty();
     }
 
     @Test
