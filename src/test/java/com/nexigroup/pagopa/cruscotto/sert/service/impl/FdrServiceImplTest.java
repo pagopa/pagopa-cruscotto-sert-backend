@@ -288,6 +288,14 @@ class FdrServiceImplTest {
             businessDay,
             LocalDateTime.of(2026, 11, 15, 10, 0)
         );
+        FdrFlussiRendicontazione secondRevision = revision(
+            2L,
+            "FLOW-42",
+            "9b70cfa7-299b-42da-b5c8-000000000002",
+            businessDay,
+            LocalDateTime.of(2026, 11, 16, 10, 0)
+        );
+        UUID paymentRevisionId = UUID.fromString(secondRevision.getUniqueId());
 
         BigDecimal amount = new BigDecimal("15.20");
         PageRequest pageable = PageRequest.of(
@@ -317,20 +325,22 @@ class FdrServiceImplTest {
             .anagPaEmittente(anagPa("80000000001"))
             .anagPsp(anagPsp("PSP-1"))
             .anagIntermediarioPsp(anagIntermediario("INTERMEDIARY-1"))
-            .uniqueId(revisionId.toString())
+            .uniqueId(secondRevision.getUniqueId())
             .insertedTimestamp(LocalDateTime.of(2026, 11, 15, 10, 0))
             .build();
         when(paymentsRepository.searchPayments(
-            revisionId.toString(),
+            paymentRevisionId.toString(),
             "IUV-01",
             "IUR-01",
             amount,
             "80000000001",
             queryPageable
         )).thenReturn(new PageImpl<>(List.of(payment), queryPageable, 1));
+        when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-42")))
+            .thenReturn(List.of(revision, secondRevision));
 
         Page<ReportedPaymentRowDTO> result = service.searchPayments(
-            revisionId,
+            paymentRevisionId,
             "IUV-01",
             "IUR-01",
             amount,
@@ -341,7 +351,7 @@ class FdrServiceImplTest {
         assertThat(result.getContent()).hasSize(1);
         ReportedPaymentRowDTO row = result.getContent().get(0);
         assertThat(row.getRecordId()).isEqualTo(17L);
-        assertThat(row.getRevisionId()).isEqualTo(revisionId);
+        assertThat(row.getRevisionId()).isEqualTo(paymentRevisionId);
         assertThat(row.getFlowId()).isEqualTo("FLOW-42");
         assertThat(row.getIuv()).isEqualTo("IUV-01");
         assertThat(row.getIur()).isEqualTo("IUR-01");
@@ -356,6 +366,8 @@ class FdrServiceImplTest {
         assertThat(row.getCreditorInstitutionId()).isEqualTo("80000000001");
         assertThat(row.getCreditorInstitutionDescription()).isEqualTo("Creditor institution");
         assertThat(row.getDateInserted()).isEqualTo(businessDay);
+        assertThat(row.getRevisionNumber()).isEqualTo(2);
+        assertThat(row.getTotalFlowRevisions()).isEqualTo(2);
     }
 
     @Test
@@ -865,6 +877,15 @@ class FdrServiceImplTest {
             queryPageable,
             1
         ));
+        when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-42"))).thenReturn(List.of(
+            revision(
+                1L,
+                "FLOW-42",
+                revisionId.toString(),
+                businessDay,
+                LocalDateTime.of(2026, 11, 15, 10, 0)
+            )
+        ));
 
         Page<ReportedPaymentRowDTO> result = service.searchReportedPayments(
             FdrSearchedBy.IUV,
@@ -882,6 +903,8 @@ class FdrServiceImplTest {
         assertThat(resultRow.getIuv()).isEqualTo("IUV-01");
         assertThat(resultRow.getPspCode()).isEqualTo("PSP-1");
         assertThat(resultRow.getCreditorInstitutionId()).isEqualTo("80000000001");
+        assertThat(resultRow.getRevisionNumber()).isEqualTo(1);
+        assertThat(resultRow.getTotalFlowRevisions()).isEqualTo(1);
     }
 
     @Test

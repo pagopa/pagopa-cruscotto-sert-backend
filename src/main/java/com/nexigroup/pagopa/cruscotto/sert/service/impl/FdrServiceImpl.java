@@ -336,17 +336,46 @@ public class FdrServiceImpl implements FdrService {
 
 
         Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
-        return iuvRendicontatiRepository.searchPayments(
+        Page<FdrIuvRendicontati> matching = iuvRendicontatiRepository.searchPayments(
             revisionId.toString(),
             iuv,
             iur,
             amount,
             creditorInstitutionId,
             queryPageable
-        ).map(this::toReportedPayment);
+        );
+        return toReportedPayments(matching);
     }
 
-    private ReportedPaymentRowDTO toReportedPayment(FdrIuvRendicontati payment) {
+    private Page<ReportedPaymentRowDTO> toReportedPayments(Page<FdrIuvRendicontati> payments) {
+        if (payments.isEmpty()) {
+            return payments.map(payment -> toReportedPayment(payment, null, 0));
+        }
+
+        Set<String> flowIds = payments.getContent()
+            .stream()
+            .map(FdrIuvRendicontati::getIdFlusso)
+            .collect(Collectors.toSet());
+        Map<String, List<FdrFlussiRendicontazione>> revisionsByFlow = flussiRepository
+            .findPaymentSearchRevisionsByFlowIds(flowIds)
+            .stream()
+            .collect(Collectors.groupingBy(FdrFlussiRendicontazione::getIdFlusso));
+
+        return payments.map(payment -> {
+            List<FdrFlussiRendicontazione> revisions = Objects.requireNonNull(
+                revisionsByFlow.get(payment.getIdFlusso()),
+                "Missing FDR revisions for flow " + payment.getIdFlusso()
+            );
+            int revisionIndex = findPaymentRevisionIndex(payment, revisions);
+            return toReportedPayment(payment, revisionIndex + 1, revisions.size());
+        });
+    }
+
+    private ReportedPaymentRowDTO toReportedPayment(
+        FdrIuvRendicontati payment,
+        Integer revisionNumber,
+        int totalFlowRevisions
+    ) {
         return ReportedPaymentRowDTO.builder()
             .recordId(payment.getId())
             .revisionId(UUID.fromString(payment.getUniqueId()))
@@ -378,6 +407,8 @@ public class FdrServiceImpl implements FdrService {
                 payment.getAnagPaEmittente() == null ? null : payment.getAnagPaEmittente().getDescription()
             )
             .dateInserted(payment.getDateInserted())
+            .revisionNumber(revisionNumber)
+            .totalFlowRevisions(totalFlowRevisions)
             .build();
     }
 
@@ -398,14 +429,15 @@ public class FdrServiceImpl implements FdrService {
         String iuv = searchedBy == FdrSearchedBy.IUV ? searchedValue : null;
         String iur = searchedBy == FdrSearchedBy.IUR ? searchedValue : null;
         Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchPayments(pageable);
-        return iuvRendicontatiRepository.searchReportedPayments(
+        Page<FdrIuvRendicontati> matching = iuvRendicontatiRepository.searchReportedPayments(
             iuv,
             iur,
             businessDayFrom,
             businessDayTo,
             creditorInstitutionId,
             queryPageable
-        ).map(this::toReportedPayment);
+        );
+        return toReportedPayments(matching);
     }
 
     private void validateIdentifierSearch(FdrSearchedBy searchedBy, String searchedValue) {

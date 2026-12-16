@@ -38,4 +38,6 @@ public class ReportedPaymentRowDTO implements Serializable {
     private String creditorInstitutionDescription;
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate dateInserted;
+    private Integer revisionNumber;
+    private int totalFlowRevisions;
 }
