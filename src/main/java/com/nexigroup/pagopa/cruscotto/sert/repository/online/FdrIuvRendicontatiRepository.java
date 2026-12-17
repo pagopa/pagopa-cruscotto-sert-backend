@@ -38,8 +38,7 @@ public interface FdrIuvRendicontatiRepository
         Pageable pageable
     );
 
-    @Query(
-        value = """
+    @Query("""
             SELECT p
             FROM FdrIuvRendicontati p
             LEFT JOIN FETCH p.anagPaEmittente ape
@@ -50,27 +49,13 @@ public interface FdrIuvRendicontatiRepository
               AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
               AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
               AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
-            """,
-        countQuery = """
-            SELECT COUNT(p.id)
-            FROM FdrIuvRendicontati p
-            LEFT JOIN p.anagPaEmittente ape
-            LEFT JOIN p.anagPsp apsp
-            LEFT JOIN p.anagIntermediarioPsp aipsp
-            WHERE ((CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
-                   OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur))
-              AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
-              AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
-              AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
-            """
-    )
-    Page<FdrIuvRendicontati> searchFlowsByPaymentIdentifier(
+            """)
+    java.util.List<FdrIuvRendicontati> searchFlowsByPaymentIdentifier(
         @Param("iuv") String iuv,
         @Param("iur") String iur,
         @Param("businessDayFrom") LocalDate businessDayFrom,
         @Param("businessDayTo") LocalDate businessDayTo,
-        @Param("creditorInstitutionId") String creditorInstitutionId,
-        Pageable pageable
+        @Param("creditorInstitutionId") String creditorInstitutionId
     );
 
     @Query("""

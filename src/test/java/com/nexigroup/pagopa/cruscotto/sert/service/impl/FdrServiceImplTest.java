@@ -129,7 +129,7 @@ class FdrServiceImplTest {
     }
 
     @Test
-    void searchFlowsByPaymentIdentifierMapsPaymentAndMatchingRevisionData() {
+    void searchFlowsByPaymentIdentifierMapsFlowRevisionData() {
         FdrFlussiRendicontazione first = revision(
             2L,
             "FLOW-42",
@@ -172,15 +172,8 @@ class FdrServiceImplTest {
             .anagIntermediarioPsp(anagIntermediario("PAYMENT-INTERMEDIARY"))
             .build();
         PageRequest pageable = PageRequest.of(0, 20);
-        PageRequest queryPageable = PageRequest.of(0, 20, Sort.by(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("id")));
-        when(paymentsRepository.searchFlowsByPaymentIdentifier(
-            "IUV-42",
-            null,
-            null,
-            null,
-            "PAYMENT-PA",
-            queryPageable
-        )).thenReturn(new PageImpl<>(List.of(payment), queryPageable, 1));
+        when(paymentsRepository.searchFlowsByPaymentIdentifier("IUV-42", null, null, null, "PAYMENT-PA"))
+            .thenReturn(List.of(payment));
         when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-42")))
             .thenReturn(List.of(first, second));
 
@@ -195,20 +188,92 @@ class FdrServiceImplTest {
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getRevisionId()).isEqualTo(UUID.fromString(payment.getUniqueId()));
-        assertThat(result.getContent().get(0).getFlowId()).isEqualTo(payment.getIdFlusso());
-        assertThat(result.getContent().get(0).getInsertedTimestamp()).isEqualTo(payment.getInsertedTimestamp());
-        assertThat(result.getContent().get(0).getFlowDateTime()).isEqualTo(payment.getDataOraFlusso());
-        assertThat(result.getContent().get(0).getPspCode()).isEqualTo("PAYMENT-PSP");
+        assertThat(result.getContent().get(0).getFlowId()).isEqualTo(second.getIdFlusso());
+        assertThat(result.getContent().get(0).getInsertedTimestamp()).isEqualTo(second.getInsertedTimestamp());
+        assertThat(result.getContent().get(0).getFlowDateTime()).isEqualTo(second.getDataOraFlusso());
+        assertThat(result.getContent().get(0).getPspCode()).isEqualTo("FLOW-PSP");
         assertThat(result.getContent().get(0).getPspDescription()).isEqualTo("Payment service provider");
-        assertThat(result.getContent().get(0).getPspIntermediaryCode()).isEqualTo("PAYMENT-INTERMEDIARY");
-        assertThat(result.getContent().get(0).getCreditorInstitutionId()).isEqualTo("PAYMENT-PA");
+        assertThat(result.getContent().get(0).getPspIntermediaryCode()).isEqualTo("FLOW-INTERMEDIARY");
+        assertThat(result.getContent().get(0).getCreditorInstitutionId()).isEqualTo("FLOW-PA");
         assertThat(result.getContent().get(0).getCreditorInstitutionDescription()).isEqualTo("Creditor institution");
-        assertThat(result.getContent().get(0).getDateInserted()).isEqualTo(payment.getDateInserted());
+        assertThat(result.getContent().get(0).getDateInserted()).isEqualTo(second.getDateInserted());
         assertThat(result.getContent().get(0).getRevisionNumber()).isEqualTo(2);
         assertThat(result.getContent().get(0).getTotalFlowRevisions()).isEqualTo(2);
         assertThat(result.getContent().get(0).getSettlementDate()).isEqualTo(second.getDataRegolamento());
-        assertThat(result.getContent().get(0).getPaidAmount()).isEqualByComparingTo("18.75");
+        assertThat(result.getContent().get(0).getPaidAmount()).isEqualByComparingTo("900.00");
         assertThat(result.getContent().get(0).getPaymentsCount()).isEqualTo(42);
+    }
+
+    @Test
+    void searchFlowsByPaymentIdentifierKeepsHighestMatchingRevisionPerFlowThenSortsAndPaginates() {
+        FdrFlussiRendicontazione firstRevision = revision(
+            1L,
+            "FLOW-A",
+            "9b70cfa7-299b-42da-b5c8-000000000011",
+            LocalDate.of(2026, 11, 15),
+            LocalDateTime.of(2026, 11, 15, 10, 0)
+        );
+        FdrFlussiRendicontazione latestRevision = revision(
+            2L,
+            "FLOW-A",
+            "9b70cfa7-299b-42da-b5c8-000000000012",
+            LocalDate.of(2026, 11, 16),
+            LocalDateTime.of(2026, 11, 16, 10, 0)
+        );
+        FdrFlussiRendicontazione latestNonMatchingRevision = revision(
+            4L,
+            "FLOW-A",
+            "9b70cfa7-299b-42da-b5c8-000000000014",
+            LocalDate.of(2026, 11, 18),
+            LocalDateTime.of(2026, 11, 18, 10, 0)
+        );
+        FdrFlussiRendicontazione otherFlowRevision = revision(
+            3L,
+            "FLOW-B",
+            "9b70cfa7-299b-42da-b5c8-000000000013",
+            LocalDate.of(2026, 11, 17),
+            LocalDateTime.of(2026, 11, 17, 10, 0)
+        );
+        FdrIuvRendicontati matchFirstRevision = paymentMatch(firstRevision);
+        FdrIuvRendicontati matchLatestRevision = paymentMatch(latestRevision);
+        FdrIuvRendicontati matchOtherFlow = paymentMatch(otherFlowRevision);
+        when(paymentsRepository.searchFlowsByPaymentIdentifier("IUV-42", null, null, null, null))
+            .thenReturn(List.of(matchFirstRevision, matchLatestRevision, matchOtherFlow));
+        when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-A", "FLOW-B")))
+            .thenReturn(List.of(latestNonMatchingRevision, latestRevision, otherFlowRevision, firstRevision));
+
+        Page<FlowRevisionSummaryDTO> firstPage = service.searchFlowsByPaymentIdentifier(
+            FdrSearchedBy.IUV,
+            "IUV-42",
+            null,
+            null,
+            null,
+            PageRequest.of(0, 1, Sort.by(Sort.Order.desc("flowId")))
+        );
+        Page<FlowRevisionSummaryDTO> secondPage = service.searchFlowsByPaymentIdentifier(
+            FdrSearchedBy.IUV,
+            "IUV-42",
+            null,
+            null,
+            null,
+            PageRequest.of(1, 1, Sort.by(Sort.Order.desc("flowId")))
+        );
+
+        assertThat(firstPage.getTotalElements()).isEqualTo(2);
+        assertThat(firstPage.getContent()).extracting(FlowRevisionSummaryDTO::getFlowId).containsExactly("FLOW-B");
+        assertThat(secondPage.getContent()).extracting(FlowRevisionSummaryDTO::getFlowId).containsExactly("FLOW-A");
+        assertThat(secondPage.getContent().get(0).getRevisionId())
+            .isEqualTo(UUID.fromString(latestRevision.getUniqueId()));
+        assertThat(secondPage.getContent().get(0).getRevisionNumber()).isEqualTo(2);
+        assertThat(secondPage.getContent().get(0).getTotalFlowRevisions()).isEqualTo(3);
+    }
+
+    private FdrIuvRendicontati paymentMatch(FdrFlussiRendicontazione revision) {
+        return FdrIuvRendicontati.builder()
+            .idFlusso(revision.getIdFlusso())
+            .uniqueId(revision.getUniqueId())
+            .iuv("IUV-42")
+            .build();
     }
 
     @Test

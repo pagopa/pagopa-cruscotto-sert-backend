@@ -54,6 +54,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -147,78 +148,175 @@ public class FdrServiceImpl implements FdrService {
 
         String iuv = searchedBy == FdrSearchedBy.IUV ? searchedValue : null;
         String iur = searchedBy == FdrSearchedBy.IUR ? searchedValue : null;
-        Pageable queryPageable = PaymentUtil.fdrConvertPageableToDBSearchFlowsByPaymentIdentifier(pageable);
-        Page<FdrIuvRendicontati> matching = iuvRendicontatiRepository.searchFlowsByPaymentIdentifier(
+        List<FdrIuvRendicontati> matching = iuvRendicontatiRepository.searchFlowsByPaymentIdentifier(
             iuv,
             iur,
             businessDayFrom,
             businessDayTo,
-            creditorInstitutionId,
-            queryPageable
+            creditorInstitutionId
         );
         if (matching.isEmpty()) {
-            return Page.empty(queryPageable);
+            return Page.empty(pageable);
         }
 
-        Set<String> flowIds = matching.getContent().stream()
+        Set<String> flowIds = matching.stream()
             .map(FdrIuvRendicontati::getIdFlusso)
             .collect(Collectors.toSet());
+        Map<String, Set<String>> matchingRevisionIdsByFlow = matching.stream()
+            .collect(
+                Collectors.groupingBy(
+                    FdrIuvRendicontati::getIdFlusso,
+                    Collectors.mapping(FdrIuvRendicontati::getUniqueId, Collectors.toSet())
+                )
+            );
         Map<String, List<FdrFlussiRendicontazione>> revisionsByFlow = flussiRepository
             .findPaymentSearchRevisionsByFlowIds(flowIds)
             .stream()
             .collect(Collectors.groupingBy(FdrFlussiRendicontazione::getIdFlusso));
 
-        return matching.map(payment -> {
+        List<FlowRevisionSummaryDTO> summaries = new ArrayList<>();
+        for (String flowId : flowIds) {
             List<FdrFlussiRendicontazione> revisions = Objects.requireNonNull(
-                revisionsByFlow.get(payment.getIdFlusso()),
-                "Missing FDR revisions for flow " + payment.getIdFlusso()
+                revisionsByFlow.get(flowId),
+                "Missing FDR revisions for flow " + flowId
             );
-            int revisionIndex = findPaymentRevisionIndex(payment, revisions);
-            FdrFlussiRendicontazione revision = revisions.get(revisionIndex);
-            return FlowRevisionSummaryDTO.builder()
-                .revisionId(UUID.fromString(payment.getUniqueId()))
-                .flowId(payment.getIdFlusso())
-                .insertedTimestamp(payment.getInsertedTimestamp())
-                .flowDateTime(payment.getDataOraFlusso())
-                .settlementDate(revision.getDataRegolamento())
-                .pspCode(payment.getAnagPsp() == null ? null : payment.getAnagPsp().getCodice())
-                .pspDescription(payment.getAnagPsp() == null ? null : payment.getAnagPsp().getDescription())
-                .pspIntermediaryCode(
-                    payment.getAnagIntermediarioPsp() == null
-                        ? null
-                        : payment.getAnagIntermediarioPsp().getCodice()
-                )
-                .pspIntermediaryDescription(
-                    payment.getAnagIntermediarioPsp() == null
-                        ? null
-                        : payment.getAnagIntermediarioPsp().getDescription()
-                )
-                .paidAmount(payment.getImporto())
-                .creditorInstitutionId(
-                    payment.getAnagPaEmittente() == null ? null : payment.getAnagPaEmittente().getCodice()
-                )
-                .creditorInstitutionDescription(
-                    payment.getAnagPaEmittente() == null ? null : payment.getAnagPaEmittente().getDescription()
-                )
-                .dateInserted(payment.getDateInserted())
-                .paymentsCount(revision.getNumPagamenti())
-                .revisionNumber(revisionIndex + 1)
-                .totalFlowRevisions(revisions.size())
-                .allDates(revision.getAllDates())
-                .build();
+            revisions.sort(
+                Comparator.comparing(
+                        FdrFlussiRendicontazione::getInsertedTimestamp,
+                        Comparator.nullsFirst(Comparator.naturalOrder())
+                    )
+                    .thenComparing(FdrFlussiRendicontazione::getId, Comparator.nullsFirst(Comparator.naturalOrder()))
+            );
+
+            Set<String> matchingRevisionIds = matchingRevisionIdsByFlow.get(flowId);
+            int matchingRevisionIndex = -1;
+            for (int index = 0; index < revisions.size(); index++) {
+                if (matchingRevisionIds.contains(revisions.get(index).getUniqueId())) {
+                    matchingRevisionIndex = index;
+                }
+            }
+            if (matchingRevisionIndex < 0) {
+                throw new IllegalStateException("Missing matching FDR revision for flow " + flowId);
+            }
+            summaries.add(toSummary(revisions.get(matchingRevisionIndex), matchingRevisionIndex + 1, revisions.size()));
+        }
+
+        return sortAndPaginateSummaries(summaries, pageable);
+    }
+
+    private Page<FlowRevisionSummaryDTO> sortAndPaginateSummaries(
+        List<FlowRevisionSummaryDTO> summaries,
+        Pageable pageable
+    ) {
+        List<Sort.Order> orders = pageable.getSort().isSorted()
+            ? pageable.getSort().toList()
+            : List.of(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("revisionId"));
+        summaries.sort((left, right) -> {
+            for (Sort.Order order : orders) {
+                int comparison = compareSummaryValues(left, right, order);
+                if (comparison != 0) {
+                    return comparison;
+                }
+            }
+            int flowComparison = compareStrings(left.getFlowId(), right.getFlowId(), Sort.Order.asc("flowId"));
+            return flowComparison != 0
+                ? flowComparison
+                : compareNullable(left.getRevisionId(), right.getRevisionId(), Sort.Order.asc("revisionId"));
         });
+
+        if (pageable.isUnpaged()) {
+            return new PageImpl<>(summaries, pageable, summaries.size());
+        }
+        if (pageable.getOffset() >= summaries.size()) {
+            return new PageImpl<>(List.of(), pageable, summaries.size());
+        }
+        int fromIndex = (int) pageable.getOffset();
+        int toIndex = Math.min(fromIndex + pageable.getPageSize(), summaries.size());
+        return new PageImpl<>(summaries.subList(fromIndex, toIndex), pageable, summaries.size());
+    }
+
+    private int compareSummaryValues(
+        FlowRevisionSummaryDTO left,
+        FlowRevisionSummaryDTO right,
+        Sort.Order order
+    ) {
+        String property = order.getProperty();
+        int comparison = switch (property) {
+            case "revisionId", "id" -> compareNullable(left.getRevisionId(), right.getRevisionId(), order);
+            case "flowId" -> compareStrings(left.getFlowId(), right.getFlowId(), order);
+            case "insertedTimestamp" -> compareNullable(left.getInsertedTimestamp(), right.getInsertedTimestamp(), order);
+            case "flowDateTime" -> compareNullable(left.getFlowDateTime(), right.getFlowDateTime(), order);
+            case "settlementDate" -> compareNullable(left.getSettlementDate(), right.getSettlementDate(), order);
+            case "pspCode" -> compareStrings(left.getPspCode(), right.getPspCode(), order);
+            case "pspDescription" -> compareStrings(left.getPspDescription(), right.getPspDescription(), order);
+            case "pspIntermediaryCode" -> compareStrings(
+                left.getPspIntermediaryCode(),
+                right.getPspIntermediaryCode(),
+                order
+            );
+            case "pspIntermediaryDescription" -> compareStrings(
+                left.getPspIntermediaryDescription(),
+                right.getPspIntermediaryDescription(),
+                order
+            );
+            case "paidAmount", "amount" -> compareNullable(left.getPaidAmount(), right.getPaidAmount(), order);
+            case "creditorInstitutionId" -> compareStrings(
+                left.getCreditorInstitutionId(),
+                right.getCreditorInstitutionId(),
+                order
+            );
+            case "creditorInstitutionDescription" -> compareStrings(
+                left.getCreditorInstitutionDescription(),
+                right.getCreditorInstitutionDescription(),
+                order
+            );
+            case "dateInserted" -> compareNullable(left.getDateInserted(), right.getDateInserted(), order);
+            case "paymentsCount" -> compareNullable(left.getPaymentsCount(), right.getPaymentsCount(), order);
+            case "revisionNumber" -> compareNullable(left.getRevisionNumber(), right.getRevisionNumber(), order);
+            case "totalFlowRevisions" -> compareNullable(
+                left.getTotalFlowRevisions(),
+                right.getTotalFlowRevisions(),
+                order
+            );
+            default -> throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unsupported payment identifier flow sort property: " + property
+            );
+        };
+        return comparison;
+    }
+
+    private <T extends Comparable<? super T>> int compareNullable(T left, T right, Sort.Order order) {
+        if (left == null || right == null) {
+            if (left == right) {
+                return 0;
+            }
+            boolean nullsFirst = order.getNullHandling() == Sort.NullHandling.NULLS_FIRST;
+            return left == null == nullsFirst ? -1 : 1;
+        }
+        int comparison = left.compareTo(right);
+        return order.isAscending() ? comparison : -comparison;
+    }
+
+    private int compareStrings(String left, String right, Sort.Order order) {
+        if (left == null || right == null) {
+            if (left == right) {
+                return 0;
+            }
+            boolean nullsFirst = order.getNullHandling() == Sort.NullHandling.NULLS_FIRST;
+            return left == null == nullsFirst ? -1 : 1;
+        }
+        int comparison = order.isIgnoreCase() ? left.compareToIgnoreCase(right) : left.compareTo(right);
+        return order.isAscending() ? comparison : -comparison;
     }
 
     private int findPaymentRevisionIndex(FdrIuvRendicontati payment, List<FdrFlussiRendicontazione> revisions) {
-        int timestampMatch = -1;
         for (int index = 0; index < revisions.size(); index++) {
-            FdrFlussiRendicontazione revision = revisions.get(index);
-            if (Objects.equals(revision.getUniqueId(), payment.getUniqueId())) {
-
-                    return index;
+            if (Objects.equals(revisions.get(index).getUniqueId(), payment.getUniqueId())) {
+                return index;
             }
         }
-        return timestampMatch;
+        return -1;
     }
 
     @Override
