@@ -2,8 +2,8 @@ apiVersion: v2
 name: pagopacruscottosertbackend
 description: Microservice description
 type: application
-version: 0.351.0
-appVersion: 2.2.3-8-fdr_flussi_operazioni
+version: 0.345.0
+appVersion: 2.2.5
 dependencies:
   - name: microservice-chart
     version: 7.5.0
