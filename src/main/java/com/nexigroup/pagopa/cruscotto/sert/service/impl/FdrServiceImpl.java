@@ -132,6 +132,16 @@ public class FdrServiceImpl implements FdrService {
         });
     }
 
+    private void sortFlowRevisions(List<FdrFlussiRendicontazione> revisions) {
+        revisions.sort(
+            Comparator.comparing(
+                    FdrFlussiRendicontazione::getInsertedTimestamp,
+                    Comparator.nullsFirst(Comparator.naturalOrder())
+                )
+                .thenComparing(FdrFlussiRendicontazione::getId, Comparator.nullsFirst(Comparator.naturalOrder()))
+        );
+    }
+
     @Override
     public Page<FlowRevisionSummaryDTO> searchFlowsByPaymentIdentifier(
         FdrSearchedBy searchedBy,
@@ -180,13 +190,7 @@ public class FdrServiceImpl implements FdrService {
                 revisionsByFlow.get(flowId),
                 "Missing FDR revisions for flow " + flowId
             );
-            revisions.sort(
-                Comparator.comparing(
-                        FdrFlussiRendicontazione::getInsertedTimestamp,
-                        Comparator.nullsFirst(Comparator.naturalOrder())
-                    )
-                    .thenComparing(FdrFlussiRendicontazione::getId, Comparator.nullsFirst(Comparator.naturalOrder()))
-            );
+            sortFlowRevisions(revisions);
 
             Set<String> matchingRevisionIds = matchingRevisionIdsByFlow.get(flowId);
             int matchingRevisionIndex = -1;
@@ -311,12 +315,16 @@ public class FdrServiceImpl implements FdrService {
     }
 
     private int findPaymentRevisionIndex(FdrIuvRendicontati payment, List<FdrFlussiRendicontazione> revisions) {
+        int revisionIndex = -1;
         for (int index = 0; index < revisions.size(); index++) {
             if (Objects.equals(revisions.get(index).getUniqueId(), payment.getUniqueId())) {
-                return index;
+                revisionIndex = index;
             }
         }
-        return -1;
+        if (revisionIndex < 0) {
+            throw new IllegalStateException("Missing FDR revision for payment " + payment.getUniqueId());
+        }
+        return revisionIndex;
     }
 
     @Override
@@ -458,6 +466,7 @@ public class FdrServiceImpl implements FdrService {
             .findPaymentSearchRevisionsByFlowIds(flowIds)
             .stream()
             .collect(Collectors.groupingBy(FdrFlussiRendicontazione::getIdFlusso));
+        revisionsByFlow.values().forEach(this::sortFlowRevisions);
 
         return payments.map(payment -> {
             List<FdrFlussiRendicontazione> revisions = Objects.requireNonNull(

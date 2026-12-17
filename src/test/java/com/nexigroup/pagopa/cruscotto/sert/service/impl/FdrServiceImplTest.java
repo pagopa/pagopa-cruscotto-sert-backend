@@ -343,7 +343,7 @@ class FdrServiceImplTest {
     }
 
     @Test
-    void searchPaymentsMapsRowsAndPassesFilteringAndSortingToRepository() {
+    void searchPaymentsUsesHighestRevisionForMatchingFlowAndUniqueId() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
         LocalDate businessDay = LocalDate.of(2026, 11, 15);
         FdrFlussiRendicontazione revision = revision(
@@ -359,6 +359,13 @@ class FdrServiceImplTest {
             "9b70cfa7-299b-42da-b5c8-000000000002",
             businessDay,
             LocalDateTime.of(2026, 11, 16, 10, 0)
+        );
+        FdrFlussiRendicontazione latestDuplicateRevision = revision(
+            3L,
+            "FLOW-42",
+            secondRevision.getUniqueId(),
+            businessDay,
+            LocalDateTime.of(2026, 11, 17, 10, 0)
         );
         UUID paymentRevisionId = UUID.fromString(secondRevision.getUniqueId());
 
@@ -402,7 +409,7 @@ class FdrServiceImplTest {
             queryPageable
         )).thenReturn(new PageImpl<>(List.of(payment), queryPageable, 1));
         when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-42")))
-            .thenReturn(List.of(revision, secondRevision));
+            .thenReturn(List.of(latestDuplicateRevision, secondRevision, revision));
 
         Page<ReportedPaymentRowDTO> result = service.searchPayments(
             paymentRevisionId,
@@ -431,8 +438,8 @@ class FdrServiceImplTest {
         assertThat(row.getCreditorInstitutionId()).isEqualTo("80000000001");
         assertThat(row.getCreditorInstitutionDescription()).isEqualTo("Creditor institution");
         assertThat(row.getDateInserted()).isEqualTo(businessDay);
-        assertThat(row.getRevisionNumber()).isEqualTo(2);
-        assertThat(row.getTotalFlowRevisions()).isEqualTo(2);
+        assertThat(row.getRevisionNumber()).isEqualTo(3);
+        assertThat(row.getTotalFlowRevisions()).isEqualTo(3);
     }
 
     @Test
