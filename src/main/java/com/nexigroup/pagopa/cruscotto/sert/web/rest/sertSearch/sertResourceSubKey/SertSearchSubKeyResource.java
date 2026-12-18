@@ -1,17 +1,21 @@
 package com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceSubKey;
 
-import com.nexigroup.pagopa.cruscotto.sert.service.SertService;
+import com.nexigroup.pagopa.cruscotto.sert.config.ApplicationProperties;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.*;
+import com.nexigroup.pagopa.cruscotto.sert.service.impl.SertHistoryDataServiceImpl;
+import com.nexigroup.pagopa.cruscotto.sert.service.impl.SertOnlineServiceImpl;
 import com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.SertSearchCommonResource;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.time.LocalDate;
 
 /**
  * REST controller for SERT APIs.
@@ -20,8 +24,12 @@ import java.util.List;
 @RequestMapping(value = "/sub/api", produces = MediaType.APPLICATION_JSON_VALUE)
 public class SertSearchSubKeyResource extends SertSearchCommonResource {
 
-    public SertSearchSubKeyResource(SertService sertService) {
-        super(sertService);
+    public SertSearchSubKeyResource(
+        SertOnlineServiceImpl sertService,
+        SertHistoryDataServiceImpl sertHistoryDataService,
+        ApplicationProperties properties
+    ) {
+        super(sertService, sertHistoryDataService, properties.getSearch().getDateRangeDeltaDays());
     }
 
 
@@ -34,9 +42,13 @@ public class SertSearchSubKeyResource extends SertSearchCommonResource {
         @RequestParam(required = false) String token,
         @RequestParam(required = false, name = "idCarrello") String idCarrello,
         @RequestParam(required = false) String info,
+        @RequestParam(required = false, name = "fromOnline", defaultValue = "true") boolean searchFromOnline,
+        @RequestParam(required = false, name = "fromHistory", defaultValue = "false") boolean searchFromHistory,
+        @RequestParam(required = false, name = "dateFrom") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+        @RequestParam(required = false, name = "dateTo") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
         @Parameter(description = "Pageable", required = true) @ParameterObject Pageable pageable
     ) {
-        return super.search(pa,nav,iuv,token,idCarrello,info,pageable);
+        return super.search(pa,nav,iuv,token,idCarrello,info, searchFromHistory,searchFromOnline,dateFrom,dateTo,pageable);
     }
 
 
@@ -45,15 +57,25 @@ public class SertSearchSubKeyResource extends SertSearchCommonResource {
     public ResponseEntity<PositionPaymentDTO> getPosition(
         @PathVariable("nav") String nav,
         @PathVariable("pa-emittente") String paEmittente,
+        @RequestParam(required = false, name = "fromOnline", defaultValue = "true") boolean searchFromOnline,
+        @RequestParam(required = false, name = "fromHistory", defaultValue = "false") boolean searchFromHistory,
+        @RequestParam(required = false, name = "dateFrom") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+        @RequestParam(required = false, name = "dateTo") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
         @Parameter(description = "Pageable", required = true) @ParameterObject Pageable pageable
     ) {
-        return super.getPosition(nav,paEmittente,pageable);
+        return super.getPosition(nav, paEmittente, searchFromOnline, searchFromHistory, dateFrom, dateTo, pageable);
     }
 
     @GetMapping("/token/{token}")
     @Operation(tags = "Visualizzazione Dettagli")
-    public ResponseEntity<TokenInfoDTO> getTokenInfo(@PathVariable("token") String token) {
-        return super.getTokenInfo(token);
+    public ResponseEntity<TokenInfoDTO> getTokenInfo(
+        @PathVariable("token") String token,
+        @RequestParam(required = false, name = "fromOnline", defaultValue = "true") boolean searchFromOnline,
+        @RequestParam(required = false, name = "fromHistory", defaultValue = "false") boolean searchFromHistory,
+        @RequestParam(required = false, name = "dateFrom") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+        @RequestParam(required = false, name = "dateTo") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo
+    ) {
+        return super.getTokenInfo(token, searchFromOnline, searchFromHistory, dateFrom,dateTo);
     }
 
     @GetMapping("/transfers/{nav}/{pa-emittente}/{token}")
@@ -62,9 +84,13 @@ public class SertSearchSubKeyResource extends SertSearchCommonResource {
         @PathVariable("nav") String nav,
         @PathVariable("pa-emittente") String paEmittente,
         @PathVariable("token") String token,
+        @RequestParam(required = false, name = "fromOnline", defaultValue = "true") boolean searchFromOnline,
+        @RequestParam(required = false, name = "fromHistory", defaultValue = "false") boolean searchFromHistory,
+        @RequestParam(required = false, name = "dateFrom") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+        @RequestParam(required = false, name = "dateTo") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
         @Parameter(description = "Pageable", required = true) @ParameterObject Pageable pageable
     ) {
-        return super.getTransfers(nav, paEmittente, token, pageable);
+        return super.getTransfers(nav, paEmittente, token,searchFromOnline, searchFromHistory,dateFrom,dateTo, pageable);
     }
 
     @GetMapping("/workflows/{nav}/{pa-emittente}")
@@ -72,15 +98,25 @@ public class SertSearchSubKeyResource extends SertSearchCommonResource {
     public ResponseEntity<List<WorkflowObjectDTO>> getWorkflows(
         @PathVariable("nav") String nav,
         @PathVariable("pa-emittente") String paEmittente,
+        @RequestParam(required = false, name = "fromOnline", defaultValue = "true") boolean searchFromOnline,
+        @RequestParam(required = false, name = "fromHistory", defaultValue = "false") boolean searchFromHistory,
+        @RequestParam(required = false, name = "dateFrom") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+        @RequestParam(required = false, name = "dateTo") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
         @Parameter(description = "Pageable", required = true) @ParameterObject Pageable pageable
     ) {
-        return super.getWorkflows(nav,paEmittente,pageable);
+        return super.getWorkflows(nav, paEmittente, searchFromOnline, searchFromHistory,dateFrom,dateTo, pageable);
     }
 
     @GetMapping("/extra/{token}")
     @Operation(tags = "Visualizzazione Dettagli")
-    public ResponseEntity<ExtraInfoResponseDTO> getExtraInfo(@PathVariable("token") String token,
-                                          @Parameter(description = "Pageable", required = true) @ParameterObject Pageable pageable) {
-        return super.getExtraInfo(token,pageable);
+    public ResponseEntity<ExtraInfoResponseDTO> getExtraInfo(
+        @PathVariable("token") String token,
+        @RequestParam(required = false, name = "fromOnline", defaultValue = "true") boolean searchFromOnline,
+        @RequestParam(required = false, name = "fromHistory", defaultValue = "false") boolean searchFromHistory,
+        @RequestParam(required = false, name = "dateFrom") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+        @RequestParam(required = false, name = "dateTo") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+        @Parameter(description = "Pageable", required = true) @ParameterObject Pageable pageable
+    ) {
+        return super.getExtraInfo(token,searchFromOnline, searchFromHistory,dateFrom,dateTo, pageable);
     }
 }
