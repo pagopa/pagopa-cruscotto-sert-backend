@@ -4,9 +4,8 @@ import com.nexigroup.pagopa.cruscotto.sert.domain.FdrIuvRendicontati;
 import jakarta.persistence.QueryHint;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.stream.Stream;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
@@ -29,13 +28,12 @@ public interface FdrIuvRendicontatiRepository
           AND (CAST(:amount AS BigDecimal) IS NULL OR p.importo = :amount)
           AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
         """)
-    Page<FdrIuvRendicontati> searchPayments(
+    List<FdrIuvRendicontati> searchPayments(
         @Param("revisionId") String revisionId,
         @Param("iuv") String iuv,
         @Param("iur") String iur,
         @Param("amount") BigDecimal amount,
-        @Param("creditorInstitutionId") String creditorInstitutionId,
-        Pageable pageable
+        @Param("creditorInstitutionId") String creditorInstitutionId
     );
 
     @Query("""
@@ -73,8 +71,7 @@ public interface FdrIuvRendicontatiRepository
     @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "500"))
     Stream<Object[]> streamRevisionPayments(@Param("revisionId") String revisionId);
 
-    @Query(
-        value = """
+    @Query("""
             SELECT p
             FROM FdrIuvRendicontati p
             LEFT JOIN FETCH p.anagPaEmittente ape
@@ -85,24 +82,12 @@ public interface FdrIuvRendicontatiRepository
               AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
               AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
               AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
-            """,
-        countQuery = """
-            SELECT COUNT(p.id)
-            FROM FdrIuvRendicontati p
-            LEFT JOIN p.anagPaEmittente ape
-            WHERE ((CAST(:iuv AS string) IS NOT NULL AND p.iuv = :iuv)
-                   OR (CAST(:iur AS string) IS NOT NULL AND p.iur = :iur))
-              AND (CAST(:businessDayFrom AS date) IS NULL OR p.dateInserted >= :businessDayFrom)
-              AND (CAST(:businessDayTo AS date) IS NULL OR p.dateInserted <= :businessDayTo)
-              AND (CAST(:creditorInstitutionId AS string) IS NULL OR ape.codice = :creditorInstitutionId)
-            """
-    )
-    Page<FdrIuvRendicontati> searchReportedPayments(
+            """)
+    List<FdrIuvRendicontati> searchReportedPayments(
         @Param("iuv") String iuv,
         @Param("iur") String iur,
         @Param("businessDayFrom") LocalDate businessDayFrom,
         @Param("businessDayTo") LocalDate businessDayTo,
-        @Param("creditorInstitutionId") String creditorInstitutionId,
-        Pageable pageable
+        @Param("creditorInstitutionId") String creditorInstitutionId
     );
 }

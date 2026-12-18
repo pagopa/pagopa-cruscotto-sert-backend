@@ -375,11 +375,6 @@ class FdrServiceImplTest {
             10,
             Sort.by(Sort.Order.desc("amount"), Sort.Order.asc("recordId"))
         );
-        PageRequest queryPageable = PageRequest.of(
-            0,
-            10,
-            Sort.by(Sort.Order.desc("importo"), Sort.Order.asc("id"))
-        );
         FdrIuvRendicontati payment = FdrIuvRendicontati.builder()
             .id(17L)
             .dateInserted(businessDay)
@@ -405,9 +400,8 @@ class FdrServiceImplTest {
             "IUV-01",
             "IUR-01",
             amount,
-            "80000000001",
-            queryPageable
-        )).thenReturn(new PageImpl<>(List.of(payment), queryPageable, 1));
+            "80000000001"
+        )).thenReturn(List.of(payment));
         when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-42")))
             .thenReturn(List.of(latestDuplicateRevision, secondRevision, revision));
 
@@ -446,9 +440,8 @@ class FdrServiceImplTest {
     void searchPaymentsReturnsEmptyWhenNoPaymentsMatchRevision() {
         UUID revisionId = UUID.fromString("9b70cfa7-299b-42da-b5c8-000000000001");
         Pageable pageable = PageRequest.of(0, 50);
-        Pageable queryPageable = PageRequest.of(0, 50, Sort.by(Sort.Order.asc("id")));
-        when(paymentsRepository.searchPayments(revisionId.toString(), null, null, null, null, queryPageable))
-            .thenReturn(new PageImpl<>(List.of(), queryPageable, 0));
+        when(paymentsRepository.searchPayments(revisionId.toString(), null, null, null, null))
+            .thenReturn(List.of());
 
         Page<ReportedPaymentRowDTO> result = service.searchPayments(revisionId, null, null, null, null, pageable);
 
@@ -936,19 +929,13 @@ class FdrServiceImplTest {
             .insertedTimestamp(LocalDateTime.of(2026, 11, 15, 10, 0))
             .build();
         PageRequest pageable = PageRequest.of(0, 50);
-        PageRequest queryPageable = PageRequest.of(0, 50, Sort.by(Sort.Order.asc("id")));
         when(paymentsRepository.searchReportedPayments(
             "IUV-01",
             null,
             businessDay,
             businessDay,
-            "80000000001",
-            queryPageable
-        )).thenReturn(new PageImpl<>(
-            List.of(payment),
-            queryPageable,
-            1
-        ));
+            "80000000001"
+        )).thenReturn(List.of(payment));
         when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-42"))).thenReturn(List.of(
             revision(
                 1L,
@@ -977,6 +964,56 @@ class FdrServiceImplTest {
         assertThat(resultRow.getCreditorInstitutionId()).isEqualTo("80000000001");
         assertThat(resultRow.getRevisionNumber()).isEqualTo(1);
         assertThat(resultRow.getTotalFlowRevisions()).isEqualTo(1);
+    }
+
+    @Test
+    void searchReportedPaymentsSortsByRevisionNumberBeforePaginating() {
+        LocalDate businessDay = LocalDate.of(2026, 11, 15);
+        String firstRevisionId = "9b70cfa7-299b-42da-b5c8-000000000001";
+        String secondRevisionId = "9b70cfa7-299b-42da-b5c8-000000000002";
+        FdrIuvRendicontati firstPayment = FdrIuvRendicontati.builder()
+            .id(1L)
+            .idFlusso("FLOW-42")
+            .uniqueId(firstRevisionId)
+            .build();
+        FdrIuvRendicontati secondPayment = FdrIuvRendicontati.builder()
+            .id(2L)
+            .idFlusso("FLOW-42")
+            .uniqueId(secondRevisionId)
+            .build();
+        FdrFlussiRendicontazione firstRevision = revision(
+            1L,
+            "FLOW-42",
+            firstRevisionId,
+            businessDay,
+            LocalDateTime.of(2026, 11, 15, 10, 0)
+        );
+        FdrFlussiRendicontazione secondRevision = revision(
+            2L,
+            "FLOW-42",
+            secondRevisionId,
+            businessDay,
+            LocalDateTime.of(2026, 11, 16, 10, 0)
+        );
+        PageRequest pageable = PageRequest.of(0, 1, Sort.by(Sort.Order.desc("revisionNumber")));
+        when(paymentsRepository.searchReportedPayments("IUV-01", null, null, null, null))
+            .thenReturn(List.of(firstPayment, secondPayment));
+        when(repository.findPaymentSearchRevisionsByFlowIds(Set.of("FLOW-42")))
+            .thenReturn(List.of(firstRevision, secondRevision));
+
+        Page<ReportedPaymentRowDTO> result = service.searchReportedPayments(
+            FdrSearchedBy.IUV,
+            "IUV-01",
+            null,
+            null,
+            null,
+            pageable
+        );
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getRecordId()).isEqualTo(2L);
+        assertThat(result.getContent().get(0).getRevisionNumber()).isEqualTo(2);
+        assertThat(result.getTotalElements()).isEqualTo(2);
     }
 
     @Test

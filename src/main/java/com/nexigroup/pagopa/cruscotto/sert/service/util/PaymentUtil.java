@@ -49,6 +49,28 @@ public final class PaymentUtil {
         "dateInserted"
     );
 
+    public static final Set<String> REPORTED_PAYMENT_SORT_PROPERTIES = Set.of(
+        "recordId",
+        "revisionId",
+        "flowId",
+        "iuv",
+        "iur",
+        "amount",
+        "outcomeCode",
+        "paymentOutcomeDate",
+        "idsp",
+        "flowDateTime",
+        "pspCode",
+        "pspDescription",
+        "pspIntermediaryCode",
+        "pspIntermediaryDescription",
+        "insertedTimestamp",
+        "creditorInstitutionId",
+        "creditorInstitutionDescription",
+        "dateInserted",
+        "revisionNumber",
+        "totalFlowRevisions"
+    );
 
     private PaymentUtil() {
         // Utility class
