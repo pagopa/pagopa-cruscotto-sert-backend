@@ -113,7 +113,7 @@ public class SertHistoryDataServiceImpl implements SertService {
 
     @Override
     public Page<PositionPaymentExtraDTO> searchByToken( String pa, String nav,String token, LocalDate dateFrom, LocalDate dateTo,Pageable pageable) {
-        log.debug("Request to search by Token: {}, offset: {}, limit: {}", token, pageable.getOffset(), pageable.getPageSize());
+
 
         if (token == null || token.trim().isEmpty()) {
             return Page.empty(pageable);
@@ -340,7 +340,7 @@ public class SertHistoryDataServiceImpl implements SertService {
 
     @Override
     public TokenInfoDTO getTokenInfo(String token, boolean searchFromOnline, LocalDate dateFrom, LocalDate dateTo) {
-        log.debug("Request to get token info: {}", token);
+
 
         if (token == null || token.trim().isEmpty()) {
             return null;
@@ -457,14 +457,7 @@ public class SertHistoryDataServiceImpl implements SertService {
 
     @Override
     public Page<TransferPaymentDTO> getTransfers(String nav, String paEmittente, String token, boolean searchFromOnline, LocalDate dateFrom, LocalDate dateTo, Pageable pageable) {
-        log.debug(
-            "Request to get transfers for: {}, {}, {}, {}, {}",
-            nav,
-            paEmittente,
-            token,
-            pageable.getOffset(),
-            pageable.isUnpaged() ? "unpaged" : pageable.getPageSize()
-        );
+
 
         if (nav == null || paEmittente == null || token == null || token.trim().isEmpty()) {
             return null;
@@ -784,7 +777,7 @@ public class SertHistoryDataServiceImpl implements SertService {
 
     @Override
     public Page<ExtraInfoResponseDTO> getExtraInfo(String token, boolean searchFromOnline, LocalDate dateFrom, LocalDate dateTo, Pageable pageable) {
-        log.debug("Request to get extra info for token: {}", token);
+
 
         if (token == null || token.trim().isEmpty()) {
             return Page.empty(pageable);
