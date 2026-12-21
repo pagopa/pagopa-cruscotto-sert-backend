@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import com.nexigroup.pagopa.cruscotto.sert.config.ApplicationProperties;
 import com.nexigroup.pagopa.cruscotto.sert.domain.AuthUser;
 import com.nexigroup.pagopa.cruscotto.sert.domain.enumeration.AuthenticationType;
-import com.nexigroup.pagopa.cruscotto.sert.repository.AuthUserRepository;
+import com.nexigroup.pagopa.cruscotto.sert.repository.online.AuthUserRepository;
 import com.nexigroup.pagopa.cruscotto.sert.security.AuthoritiesConstants;
 import com.nexigroup.pagopa.cruscotto.sert.security.SecurityUtils;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.AuthUserAccountDTO;
@@ -116,7 +116,7 @@ class AccountResourceTest {
     @Test
     void rejectsExpiredPasswordResetKey() {
         AuthUser user = user("reset-user");
-        user.setResetDate(Instant.now().minusSeconds(3600));
+        user.setResetDate(Instant.now().minusSeconds(7200));
         when(authUserRepository.findOneByResetKey("key")).thenReturn(java.util.Optional.of(user));
         ApplicationProperties.Password passwordProperties = new ApplicationProperties.Password();
         when(properties.getPassword()).thenReturn(passwordProperties);
