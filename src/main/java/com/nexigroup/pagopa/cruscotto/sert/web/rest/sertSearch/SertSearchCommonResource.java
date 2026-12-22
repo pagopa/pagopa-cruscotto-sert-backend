@@ -150,25 +150,19 @@ public class SertSearchCommonResource {
             }
 
             if (searchFromHistory) {
-                Page<PositionPaymentExtraDTO> oldPage;
-                try {
-                    oldPage = searchPositionPayment(
-                        pa,
-                        nav,
-                        iuv,
-                        token,
-                        idCarrello,
-                        info,
-                        presentGroups,
-                        page,
-                        searchPageable,
-                        sertHistoryDataService,
-                        dateFrom,
-                        dateTo
-                    );
-                } catch (Exception e) {
-                    throw handleRequestException("search", e, true);
-                }
+                Page<PositionPaymentExtraDTO> oldPage = searchHistoryPositionPayment(
+                    pa,
+                    nav,
+                    iuv,
+                    token,
+                    idCarrello,
+                    info,
+                    presentGroups,
+                    page,
+                    searchPageable,
+                    dateFrom,
+                    dateTo
+                );
                 if (page == null) {
                     page = new PageImpl<>(List.of(), searchPageable, 0);
                 }
@@ -213,6 +207,39 @@ public class SertSearchCommonResource {
             page = sertService.searchExtra(pa, nav, info,  dateFrom, dateTo,searchPageable);
         }
         return page;
+    }
+
+    private Page<PositionPaymentExtraDTO> searchHistoryPositionPayment(
+        String pa,
+        String nav,
+        String iuv,
+        String token,
+        String idCarrello,
+        String info,
+        int presentGroups,
+        Page<PositionPaymentExtraDTO> page,
+        Pageable searchPageable,
+        LocalDate dateFrom,
+        LocalDate dateTo
+    ) {
+        try {
+            return searchPositionPayment(
+                pa,
+                nav,
+                iuv,
+                token,
+                idCarrello,
+                info,
+                presentGroups,
+                page,
+                searchPageable,
+                sertHistoryDataService,
+                dateFrom,
+                dateTo
+            );
+        } catch (Exception e) {
+            throw handleRequestException("search", e, true);
+        }
     }
 
     private void cheackSearchHistory(LocalDate dateFrom, LocalDate dateTo) {

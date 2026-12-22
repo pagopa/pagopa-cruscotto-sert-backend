@@ -216,7 +216,6 @@ public class FdrServiceImpl implements FdrService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "flowId è obbligatorio");
         }
 
-        Map<LocalDate, Boolean> visibilityByBusinessDay = new HashMap<>();
         List<FdrFlussiRendicontazione> allRevisions = flussiRepository.findRevisionsByFlowId(flowId);
         if (allRevisions.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Flusso FDR non trovato");
