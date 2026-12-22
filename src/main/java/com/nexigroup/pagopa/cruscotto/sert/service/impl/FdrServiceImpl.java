@@ -54,10 +54,8 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -132,16 +130,6 @@ public class FdrServiceImpl implements FdrService {
         });
     }
 
-    private void sortFlowRevisions(List<FdrFlussiRendicontazione> revisions) {
-        revisions.sort(
-            Comparator.comparing(
-                    FdrFlussiRendicontazione::getInsertedTimestamp,
-                    Comparator.nullsFirst(Comparator.naturalOrder())
-                )
-                .thenComparing(FdrFlussiRendicontazione::getId, Comparator.nullsFirst(Comparator.naturalOrder()))
-        );
-    }
-
     @Override
     public Page<FlowRevisionSummaryDTO> searchFlowsByPaymentIdentifier(
         FdrSearchedBy searchedBy,
@@ -190,7 +178,7 @@ public class FdrServiceImpl implements FdrService {
                 revisionsByFlow.get(flowId),
                 "Missing FDR revisions for flow " + flowId
             );
-            sortFlowRevisions(revisions);
+            PaymentUtil.sortFlowRevisions(revisions);
 
             Set<String> matchingRevisionIds = matchingRevisionIdsByFlow.get(flowId);
             int matchingRevisionIndex = -1;
@@ -205,113 +193,7 @@ public class FdrServiceImpl implements FdrService {
             summaries.add(toSummary(revisions.get(matchingRevisionIndex), matchingRevisionIndex + 1, revisions.size()));
         }
 
-        return sortAndPaginateSummaries(summaries, pageable);
-    }
-
-    private Page<FlowRevisionSummaryDTO> sortAndPaginateSummaries(
-        List<FlowRevisionSummaryDTO> summaries,
-        Pageable pageable
-    ) {
-        List<Sort.Order> orders = pageable.getSort().isSorted()
-            ? pageable.getSort().toList()
-            : List.of(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("revisionId"));
-        summaries.sort((left, right) -> {
-            for (Sort.Order order : orders) {
-                int comparison = compareSummaryValues(left, right, order);
-                if (comparison != 0) {
-                    return comparison;
-                }
-            }
-            int flowComparison = compareStrings(left.getFlowId(), right.getFlowId(), Sort.Order.asc("flowId"));
-            return flowComparison != 0
-                ? flowComparison
-                : compareNullable(left.getRevisionId(), right.getRevisionId(), Sort.Order.asc("revisionId"));
-        });
-
-        if (pageable.isUnpaged()) {
-            return new PageImpl<>(summaries, pageable, summaries.size());
-        }
-        if (pageable.getOffset() >= summaries.size()) {
-            return new PageImpl<>(List.of(), pageable, summaries.size());
-        }
-        int fromIndex = (int) pageable.getOffset();
-        int toIndex = Math.min(fromIndex + pageable.getPageSize(), summaries.size());
-        return new PageImpl<>(summaries.subList(fromIndex, toIndex), pageable, summaries.size());
-    }
-
-    private int compareSummaryValues(
-        FlowRevisionSummaryDTO left,
-        FlowRevisionSummaryDTO right,
-        Sort.Order order
-    ) {
-        String property = order.getProperty();
-        int comparison = switch (property) {
-            case "revisionId", "id" -> compareNullable(left.getRevisionId(), right.getRevisionId(), order);
-            case "flowId" -> compareStrings(left.getFlowId(), right.getFlowId(), order);
-            case "insertedTimestamp" -> compareNullable(left.getInsertedTimestamp(), right.getInsertedTimestamp(), order);
-            case "flowDateTime" -> compareNullable(left.getFlowDateTime(), right.getFlowDateTime(), order);
-            case "settlementDate" -> compareNullable(left.getSettlementDate(), right.getSettlementDate(), order);
-            case "pspCode" -> compareStrings(left.getPspCode(), right.getPspCode(), order);
-            case "pspDescription" -> compareStrings(left.getPspDescription(), right.getPspDescription(), order);
-            case "pspIntermediaryCode" -> compareStrings(
-                left.getPspIntermediaryCode(),
-                right.getPspIntermediaryCode(),
-                order
-            );
-            case "pspIntermediaryDescription" -> compareStrings(
-                left.getPspIntermediaryDescription(),
-                right.getPspIntermediaryDescription(),
-                order
-            );
-            case "paidAmount", "amount" -> compareNullable(left.getPaidAmount(), right.getPaidAmount(), order);
-            case "creditorInstitutionId" -> compareStrings(
-                left.getCreditorInstitutionId(),
-                right.getCreditorInstitutionId(),
-                order
-            );
-            case "creditorInstitutionDescription" -> compareStrings(
-                left.getCreditorInstitutionDescription(),
-                right.getCreditorInstitutionDescription(),
-                order
-            );
-            case "dateInserted" -> compareNullable(left.getDateInserted(), right.getDateInserted(), order);
-            case "paymentsCount" -> compareNullable(left.getPaymentsCount(), right.getPaymentsCount(), order);
-            case "revisionNumber" -> compareNullable(left.getRevisionNumber(), right.getRevisionNumber(), order);
-            case "totalFlowRevisions" -> compareNullable(
-                left.getTotalFlowRevisions(),
-                right.getTotalFlowRevisions(),
-                order
-            );
-            default -> throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Unsupported payment identifier flow sort property: " + property
-            );
-        };
-        return comparison;
-    }
-
-    private <T extends Comparable<? super T>> int compareNullable(T left, T right, Sort.Order order) {
-        if (left == null || right == null) {
-            if (left == right) {
-                return 0;
-            }
-            boolean nullsFirst = order.getNullHandling() == Sort.NullHandling.NULLS_FIRST;
-            return left == null == nullsFirst ? -1 : 1;
-        }
-        int comparison = left.compareTo(right);
-        return order.isAscending() ? comparison : -comparison;
-    }
-
-    private int compareStrings(String left, String right, Sort.Order order) {
-        if (left == null || right == null) {
-            if (left == right) {
-                return 0;
-            }
-            boolean nullsFirst = order.getNullHandling() == Sort.NullHandling.NULLS_FIRST;
-            return left == null == nullsFirst ? -1 : 1;
-        }
-        int comparison = order.isIgnoreCase() ? left.compareToIgnoreCase(right) : left.compareTo(right);
-        return order.isAscending() ? comparison : -comparison;
+        return PaymentUtil.sortAndPaginateSummaries(summaries, pageable);
     }
 
     private int findPaymentRevisionIndex(FdrIuvRendicontati payment, List<FdrFlussiRendicontazione> revisions) {
@@ -453,7 +335,7 @@ public class FdrServiceImpl implements FdrService {
 
     private Page<ReportedPaymentRowDTO> toReportedPayments(List<FdrIuvRendicontati> payments, Pageable pageable) {
         if (payments.isEmpty()) {
-            return sortAndPaginateReportedPayments(new ArrayList<>(), pageable);
+            return PaymentUtil.sortAndPaginateReportedPayments(new ArrayList<>(), pageable);
         }
 
         Set<String> flowIds = payments
@@ -464,7 +346,7 @@ public class FdrServiceImpl implements FdrService {
             .findPaymentSearchRevisionsByFlowIds(flowIds)
             .stream()
             .collect(Collectors.groupingBy(FdrFlussiRendicontazione::getIdFlusso));
-        revisionsByFlow.values().forEach(this::sortFlowRevisions);
+        revisionsByFlow.values().forEach(PaymentUtil::sortFlowRevisions);
 
         List<ReportedPaymentRowDTO> reportedPayments = new ArrayList<>(payments.size());
         for (FdrIuvRendicontati payment : payments) {
@@ -476,104 +358,7 @@ public class FdrServiceImpl implements FdrService {
             reportedPayments.add(toReportedPayment(payment, revisionIndex + 1, revisions.size()));
         }
 
-        return sortAndPaginateReportedPayments(reportedPayments, pageable);
-    }
-
-    private Page<ReportedPaymentRowDTO> sortAndPaginateReportedPayments(
-        List<ReportedPaymentRowDTO> reportedPayments,
-        Pageable pageable
-    ) {
-        List<Sort.Order> orders = pageable.getSort().isSorted()
-            ? pageable.getSort().toList()
-            : List.of(Sort.Order.asc("recordId"));
-        for (Sort.Order order : orders) {
-            if (!PaymentUtil.REPORTED_PAYMENT_SORT_PROPERTIES.contains(order.getProperty())) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Unsupported payment sort property: " + order.getProperty()
-                );
-            }
-        }
-        reportedPayments.sort((left, right) -> {
-            for (Sort.Order order : orders) {
-                int comparison = compareReportedPaymentValues(left, right, order);
-                if (comparison != 0) {
-                    return comparison;
-                }
-            }
-            return 0;
-        });
-
-        if (pageable.isUnpaged()) {
-            return new PageImpl<>(reportedPayments, pageable, reportedPayments.size());
-        }
-        if (pageable.getOffset() >= reportedPayments.size()) {
-            return new PageImpl<>(List.of(), pageable, reportedPayments.size());
-        }
-        int fromIndex = (int) pageable.getOffset();
-        int toIndex = (int) Math.min((long) fromIndex + pageable.getPageSize(), reportedPayments.size());
-        return new PageImpl<>(reportedPayments.subList(fromIndex, toIndex), pageable, reportedPayments.size());
-    }
-
-    private int compareReportedPaymentValues(
-        ReportedPaymentRowDTO left,
-        ReportedPaymentRowDTO right,
-        Sort.Order order
-    ) {
-        return switch (order.getProperty()) {
-            case "recordId" -> compareNullable(left.getRecordId(), right.getRecordId(), order);
-            case "revisionId" -> compareNullable(left.getRevisionId(), right.getRevisionId(), order);
-            case "flowId" -> compareStrings(left.getFlowId(), right.getFlowId(), order);
-            case "iuv" -> compareStrings(left.getIuv(), right.getIuv(), order);
-            case "iur" -> compareStrings(left.getIur(), right.getIur(), order);
-            case "amount" -> compareNullable(left.getAmount(), right.getAmount(), order);
-            case "outcomeCode" -> compareNullable(left.getOutcomeCode(), right.getOutcomeCode(), order);
-            case "paymentOutcomeDate" -> compareNullable(
-                left.getPaymentOutcomeDate(),
-                right.getPaymentOutcomeDate(),
-                order
-            );
-            case "idsp" -> compareNullable(left.getIdsp(), right.getIdsp(), order);
-            case "flowDateTime" -> compareNullable(left.getFlowDateTime(), right.getFlowDateTime(), order);
-            case "pspCode" -> compareStrings(left.getPspCode(), right.getPspCode(), order);
-            case "pspDescription" -> compareStrings(left.getPspDescription(), right.getPspDescription(), order);
-            case "pspIntermediaryCode" -> compareStrings(
-                left.getPspIntermediaryCode(),
-                right.getPspIntermediaryCode(),
-                order
-            );
-            case "pspIntermediaryDescription" -> compareStrings(
-                left.getPspIntermediaryDescription(),
-                right.getPspIntermediaryDescription(),
-                order
-            );
-            case "insertedTimestamp" -> compareNullable(
-                left.getInsertedTimestamp(),
-                right.getInsertedTimestamp(),
-                order
-            );
-            case "creditorInstitutionId" -> compareStrings(
-                left.getCreditorInstitutionId(),
-                right.getCreditorInstitutionId(),
-                order
-            );
-            case "creditorInstitutionDescription" -> compareStrings(
-                left.getCreditorInstitutionDescription(),
-                right.getCreditorInstitutionDescription(),
-                order
-            );
-            case "dateInserted" -> compareNullable(left.getDateInserted(), right.getDateInserted(), order);
-            case "revisionNumber" -> compareNullable(left.getRevisionNumber(), right.getRevisionNumber(), order);
-            case "totalFlowRevisions" -> compareNullable(
-                left.getTotalFlowRevisions(),
-                right.getTotalFlowRevisions(),
-                order
-            );
-            default -> throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Unsupported payment sort property: " + order.getProperty()
-            );
-        };
+        return PaymentUtil.sortAndPaginateReportedPayments(reportedPayments, pageable);
     }
 
     private ReportedPaymentRowDTO toReportedPayment(
@@ -847,7 +632,7 @@ public class FdrServiceImpl implements FdrService {
     @Override
     @Transactional(readOnly = true)
     public Page<ReingestionBatchDTO> listReingestions(FdrAsyncStatus status, Pageable pageable) {
-        Pageable queryPageable = defaultOperationalPageable(pageable);
+        Pageable queryPageable = PaymentUtil.defaultOperationalPageable(pageable);
         Page<FdrIngestionBatch> batches = status == null
             ? ingestionBatchRepository.findByWorkflow(FdrWorkflow.REINGESTION.name(), queryPageable)
             : ingestionBatchRepository.findByWorkflowAndStatus(FdrWorkflow.REINGESTION.name(), status, queryPageable);
@@ -859,15 +644,6 @@ public class FdrServiceImpl implements FdrService {
             .collect(Collectors.groupingBy(FdrIngestionStatus::getBatchId));
 
         return batches.map(batch -> toReingestionBatch(batch, statusesByBatch.getOrDefault(batch.getId(), List.of())));
-    }
-
-    private Pageable defaultOperationalPageable(Pageable pageable) {
-        Sort sort = pageable.getSort().isSorted()
-            ? pageable.getSort()
-            : Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
-        return pageable.isPaged()
-            ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort)
-            : Pageable.unpaged(sort);
     }
 
     private ReingestionBatchDTO toReingestionBatch(FdrIngestionBatch batch, List<FdrIngestionStatus> statuses) {
@@ -1076,7 +852,7 @@ public class FdrServiceImpl implements FdrService {
     @Transactional(readOnly = true)
     public Page<IngestionEventDTO> searchIngestionEvents(LocalDate businessDay, String correlationId,
                                                          FdrEventLevel severity, String eventCode, Pageable pageable) {
-        Pageable queryPageable = defaultOperationalPageable(pageable);
+        Pageable queryPageable = PaymentUtil.defaultOperationalPageable(pageable);
         return ingestionEventRepository.searchEvents(
             businessDay,
             correlationId,
