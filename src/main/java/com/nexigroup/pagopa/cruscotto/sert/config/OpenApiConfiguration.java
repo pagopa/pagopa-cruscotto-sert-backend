@@ -19,6 +19,24 @@ import java.util.Arrays;
 @Configuration
 public class OpenApiConfiguration {
 
+    public static final String SUB_API = "/sub/api/**";
+    public static final String MANAGEMENT_JHIOPENAPIGROUPS = "/management/jhiopenapigroups/**";
+    public static final String MANAGEMENT_JHIMETRICS = "/management/jhimetrics/**";
+    public static final String MANAGEMENT_CACHES = "/management/caches/**";
+    public static final String MANAGEMENT_THREADDUMP = "/management/threaddump/**";
+    public static final String MANAGEMENT_LOGFILE = "/management/logfile/**";
+    public static final String MANAGEMENT_LOGGERS = "/management/loggers/**";
+    public static final String MANAGEMENT_CONFIGPROPS = "/management/configprops/**";
+    public static final String MANAGEMENT_ENV = "/management/env/**";
+    public static final String VERSION = "1.0.0";
+    public static final String CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API_JWT_TOKEN_CRUSCOTTO = "Cruscotto Sert pagoPA backend service API - JWT Token Cruscotto";
+    public static final String API_CRUSCOTTO_SERT_CON_AUTENTICAZIONE_BEARER_JWT = "API Cruscotto Sert con autenticazione Bearer JWT";
+    public static final String CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API_SUBSCRIPTION_KEY_NAME = "Cruscotto Sert pagoPA backend service API (Subscription Key)";
+    public static final String CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API_SUBSCRIPTION_KEY_TITLE = "Cruscotto Sert pagoPA backend service API - Subscription Key";
+    public static final String API_CRUSCOTTO_SERT_CON_SUBSCRIPTION_KEY = "API Cruscotto Sert con Subscription Key";
+    public static final String CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API = "Cruscotto Sert pagoPA backend service API";
+    public static final String API_CRUSCOTTO_SERT = "API Cruscotto Sert";
+
     @Bean
     public OpenApiCustomizer pagopaServerOpenApiCustomizer() {
         return openApi -> {
@@ -47,28 +65,28 @@ public class OpenApiConfiguration {
     @Bean
     public GroupedOpenApi sertApi() {
         return GroupedOpenApi.builder()
-            .displayName("Cruscotto Sert pagoPA backend service API")
+            .displayName(CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API)
             .group("sertSearch")
             .pathsToMatch(
                 "/management/**",
                 "/api/**"
             )
             .pathsToExclude(
-                "/management/env/**",
-                "/management/configprops/**",
-                "/management/loggers/**",
-                "/management/logfile/**",
-                "/management/threaddump/**",
-                "/management/caches/**",
-                "/management/jhimetrics/**",
-                "/management/jhiopenapigroups/**",
-                "/sub/api/**"
+                MANAGEMENT_ENV,
+                MANAGEMENT_CONFIGPROPS,
+                MANAGEMENT_LOGGERS,
+                MANAGEMENT_LOGFILE,
+                MANAGEMENT_THREADDUMP,
+                MANAGEMENT_CACHES,
+                MANAGEMENT_JHIMETRICS,
+                MANAGEMENT_JHIOPENAPIGROUPS,
+                SUB_API
             )
             .addOpenApiCustomizer(openApi ->
                 openApi.info(new Info()
-                    .title("Cruscotto Sert pagoPA backend service API")
-                    .version("1.0.0")
-                    .description("API Cruscotto Sert")
+                    .title(CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API)
+                    .version(VERSION)
+                    .description(API_CRUSCOTTO_SERT)
                 )
             )
             .build();
@@ -84,21 +102,21 @@ public class OpenApiConfiguration {
                 "/api/**"
             )
             .pathsToExclude(
-                "/management/env/**",
-                "/management/configprops/**",
-                "/management/loggers/**",
-                "/management/logfile/**",
-                "/management/threaddump/**",
-                "/management/caches/**",
-                "/management/jhimetrics/**",
-                "/management/jhiopenapigroups/**",
-                "/sub/api/**"
+                MANAGEMENT_ENV,
+                MANAGEMENT_CONFIGPROPS,
+                MANAGEMENT_LOGGERS,
+                MANAGEMENT_LOGFILE,
+                MANAGEMENT_THREADDUMP,
+                MANAGEMENT_CACHES,
+                MANAGEMENT_JHIMETRICS,
+                MANAGEMENT_JHIOPENAPIGROUPS,
+                SUB_API
             )
             .addOpenApiCustomizer(openApi -> {
                 openApi.info(new Info()
-                    .title("Cruscotto Sert pagoPA backend service API - JWT Token Cruscotto")
-                    .version("1.0.0")
-                    .description("API Cruscotto Sert con autenticazione Bearer JWT")
+                    .title(CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API_JWT_TOKEN_CRUSCOTTO)
+                    .version(VERSION)
+                    .description(API_CRUSCOTTO_SERT_CON_AUTENTICAZIONE_BEARER_JWT)
                 );
                 openApi.addServersItem(new Server()
                     .url("https://api.dev.platform.pagopa.it/smo/cruscotto-sert/v1/")
@@ -119,21 +137,21 @@ public class OpenApiConfiguration {
     @Bean
     public GroupedOpenApi subKeySertApi() {
         return GroupedOpenApi.builder()
-            .displayName("Cruscotto Sert pagoPA backend service API (Subscription Key)")
+            .displayName(CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API_SUBSCRIPTION_KEY_NAME)
             .group("subKeySertSearchApi")
             .packagesToScan(
                 "com.nexigroup.pagopa.cruscotto.sert.web.rest.sertSearch.sertResourceSubKey"
             )
-            .pathsToMatch("/sub/api/**")
+            .pathsToMatch(SUB_API)
             .addOpenApiMethodFilter(method ->
                 method.getDeclaringClass() == SertSearchSubKeyResource.class ||
                 method.getDeclaringClass() == FdrSearchAdminSubKeyResource.class
             )
             .addOpenApiCustomizer(openApi ->
                 openApi.info(new Info()
-                    .title("Cruscotto Sert pagoPA backend service API - Subscription Key")
-                    .version("1.0.0")
-                    .description("API Cruscotto Sert con Subscription Key")
+                    .title(CRUSCOTTO_SERT_PAGO_PA_BACKEND_SERVICE_API_SUBSCRIPTION_KEY_TITLE)
+                    .version(VERSION)
+                    .description(API_CRUSCOTTO_SERT_CON_SUBSCRIPTION_KEY)
                 )
             )
             .build();

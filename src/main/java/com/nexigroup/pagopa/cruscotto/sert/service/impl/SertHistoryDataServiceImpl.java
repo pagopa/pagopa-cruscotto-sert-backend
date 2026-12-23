@@ -52,11 +52,7 @@ public class SertHistoryDataServiceImpl implements SertService {
         if (groupRow == null || groupRow.isEmpty()) {
             return Page.empty(pageable);
         }
-        return groupRow.map(row -> PositionPaymentExtraDTO.builder()
-            .nav(asString(row[0]))
-            .paEmittente(asString(row[1]))
-            .fromHistory(true)
-            .build());
+        return groupRow.map(this::toHistoryPositionPayment);
     }
 
     @Override
@@ -78,11 +74,7 @@ public class SertHistoryDataServiceImpl implements SertService {
                 iuv, nav, pa, dateFrom, dateTo, onlinePositionIds, onlinePositionTokenIds, pageable
             ));
 
-        return groupRow.map(row -> PositionPaymentExtraDTO.builder()
-            .nav(asString(row[0]))
-            .paEmittente(asString(row[1]))
-            .fromHistory(true)
-            .build());
+        return groupRow.map(this::toHistoryPositionPayment);
     }
 
     @Override
@@ -104,11 +96,7 @@ public class SertHistoryDataServiceImpl implements SertService {
                 idCart, nav, pa, dateFrom, dateTo, onlinePositionIds, onlinePositionTokenIds, pageable
             ));
 
-        return groupRow.map(row -> PositionPaymentExtraDTO.builder()
-            .nav(asString(row[0]))
-            .paEmittente(asString(row[1]))
-            .fromHistory(true)
-            .build());
+        return groupRow.map(this::toHistoryPositionPayment);
     }
 
     @Override
@@ -136,11 +124,7 @@ public class SertHistoryDataServiceImpl implements SertService {
                 normalizedToken, nav, pa, dateFrom, dateTo, onlinePositionIds, onlinePositionTokenIds, pageable
             ));
 
-        return groupRow.map(row -> PositionPaymentExtraDTO.builder()
-            .nav(asString(row[0]))
-            .paEmittente(asString(row[1]))
-            .fromHistory(true)
-            .build());
+        return groupRow.map(this::toHistoryPositionPayment);
     }
 
     @Override
@@ -167,11 +151,7 @@ public class SertHistoryDataServiceImpl implements SertService {
             ));
 
         List<PositionPaymentExtraDTO> allRows = new ArrayList<>(groupedRows.stream()
-            .map(row -> PositionPaymentExtraDTO.builder()
-                .nav((String) row[0])
-                .paEmittente((String) row[1])
-                .fromHistory(true)
-                .build())
+            .map(this::toHistoryPositionPayment)
             .toList());
 
         if (allRows.isEmpty() || pageable.getOffset() >= allRows.size()) {
@@ -302,27 +282,37 @@ public class SertHistoryDataServiceImpl implements SertService {
         List<Sort.Order> orders = pageable.getSort().isSorted()
             ? pageable.getSort().toList()
             : List.of(Sort.Order.desc("tokenDateEvent"));
-        rows.sort((left, right) -> {
-            for (Sort.Order order : orders) {
-                Object leftValue = positionSortValue(left, order.getProperty());
-                Object rightValue = positionSortValue(right, order.getProperty());
-                int comparison;
-                if (leftValue == null || rightValue == null) {
-                    comparison = leftValue == rightValue ? 0 : (leftValue == null ? 1 : -1);
-                } else {
-                    comparison = comparePositionSortValues(leftValue, rightValue);
-                    if (!order.isAscending()) {
-                        comparison = -comparison;
-                    }
-                }
-                if (comparison != 0) {
-                    return comparison;
-                }
+        rows.sort((left, right) -> comparePositionRows(left, right, orders));
+    }
+
+    private int comparePositionRows(Object[] left, Object[] right, List<Sort.Order> orders) {
+        for (Sort.Order order : orders) {
+            int comparison = compareNullsLast(
+                positionSortValue(left, order.getProperty()),
+                positionSortValue(right, order.getProperty()),
+                this::comparePositionSortValues,
+                order
+            );
+            if (comparison != 0) {
+                return comparison;
             }
-            long leftId = left[1] instanceof Number id ? id.longValue() : Long.MIN_VALUE;
-            long rightId = right[1] instanceof Number id ? id.longValue() : Long.MIN_VALUE;
-            return Long.compare(rightId, leftId);
-        });
+        }
+        return Long.compare(positionRowId(right), positionRowId(left));
+    }
+
+    private long positionRowId(Object[] row) {
+        return row[1] instanceof Number id ? id.longValue() : Long.MIN_VALUE;
+    }
+
+    private <T> int compareNullsLast(T left, T right, Comparator<? super T> comparator, Sort.Order order) {
+        if (left == null) {
+            return right == null ? 0 : 1;
+        }
+        if (right == null) {
+            return -1;
+        }
+        int comparison = comparator.compare(left, right);
+        return order.isAscending() ? comparison : -comparison;
     }
 
 
@@ -335,6 +325,14 @@ public class SertHistoryDataServiceImpl implements SertService {
             return Double.compare(leftNumber.doubleValue(), rightNumber.doubleValue());
         }
         return left.toString().compareTo(right.toString());
+    }
+
+    private PositionPaymentExtraDTO toHistoryPositionPayment(Object[] row) {
+        PositionPaymentExtraDTO dto = new PositionPaymentExtraDTO();
+        dto.setNav(asString(row[0]));
+        dto.setPaEmittente(asString(row[1]));
+        dto.setFromHistory(true);
+        return dto;
     }
 
 
@@ -882,25 +880,22 @@ public class SertHistoryDataServiceImpl implements SertService {
         if (!sort.isSorted()) {
             return;
         }
-        results.sort((left, right) -> {
-            for (Sort.Order order : sort) {
-                String leftValue = extraInfoSortValue(left, order.getProperty());
-                String rightValue = extraInfoSortValue(right, order.getProperty());
-                int comparison;
-                if (leftValue == null || rightValue == null) {
-                    comparison = leftValue == rightValue ? 0 : (leftValue == null ? 1 : -1);
-                } else {
-                    comparison = leftValue.compareTo(rightValue);
-                    if (!order.isAscending()) {
-                        comparison = -comparison;
-                    }
-                }
-                if (comparison != 0) {
-                    return comparison;
-                }
+        results.sort((left, right) -> compareExtraInfoResults(left, right, sort));
+    }
+
+    private int compareExtraInfoResults(ExtraInfoObjectDTO left, ExtraInfoObjectDTO right, Sort sort) {
+        for (Sort.Order order : sort) {
+            int comparison = compareNullsLast(
+                extraInfoSortValue(left, order.getProperty()),
+                extraInfoSortValue(right, order.getProperty()),
+                String::compareTo,
+                order
+            );
+            if (comparison != 0) {
+                return comparison;
             }
-            return 0;
-        });
+        }
+        return 0;
     }
 
     private <T> T executeRepositoryQuery(String queryName, Supplier<T> query) {

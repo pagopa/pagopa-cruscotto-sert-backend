@@ -1,12 +1,17 @@
 package com.nexigroup.pagopa.cruscotto.sert.service.util;
 
+import com.nexigroup.pagopa.cruscotto.sert.domain.FdrFlussiRendicontazione;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.ExtraInfoObjectDTO;
 import com.nexigroup.pagopa.cruscotto.sert.service.dto.PositionPaymentExtraDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.FlowRevisionSummaryDTO;
+import com.nexigroup.pagopa.cruscotto.sert.service.dto.fdr.ReportedPaymentRowDTO;
 import io.undertow.util.BadRequestException;
 import jakarta.validation.constraints.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -28,52 +33,269 @@ public final class PaymentUtil {
 
     private final static  Logger log = LoggerFactory.getLogger(PaymentUtil.class);
 
+    public static final String INSERTED_TIMESTAMP = "insertedTimestamp";
+    public static final String FLOW_ID = "flowId";
+    public static final String REVISION_ID = "revisionId";
+    public static final String FLOW_DATE_TIME = "flowDateTime";
+    public static final String SETTLEMENT_DATE = "settlementDate";
+    public static final String PSP_CODE = "pspCode";
+    public static final String PSP_DESCRIPTION = "pspDescription";
+    public static final String PSP_INTERMEDIARY_CODE = "pspIntermediaryCode";
+    public static final String PSP_INTERMEDIARY_DESCRIPTION = "pspIntermediaryDescription";
+    public static final String PAID_AMOUNT = "paidAmount";
+    public static final String AMOUNT = "amount";
+    public static final String CREDITOR_INSTITUTION_ID = "creditorInstitutionId";
+    public static final String CREDITOR_INSTITUTION_DESCRIPTION = "creditorInstitutionDescription";
+    public static final String DATE_INSERTED = "dateInserted";
+    public static final String PAYMENTS_COUNT = "paymentsCount";
+    public static final String REVISION_NUMBER = "revisionNumber";
+    public static final String TOTAL_FLOW_REVISIONS = "totalFlowRevisions";
+    public static final String RECORD_ID = "recordId";
+    public static final String IUV = "iuv";
+    public static final String IUR = "iur";
+    public static final String OUTCOME_CODE = "outcomeCode";
+    public static final String PAYMENT_OUTCOME_DATE = "paymentOutcomeDate";
+    public static final String IDSP = "idsp";
+
     public static final List<String> REVISION_EXPORT_HEADERS = List.of(
-        "recordId",
-        "revisionId",
-        "flowId",
-        "iuv",
-        "iur",
-        "amount",
-        "outcomeCode",
-        "paymentOutcomeDate",
-        "idsp",
-        "flowDateTime",
-        "pspCode",
-        "pspDescription",
-        "pspIntermediaryCode",
-        "pspIntermediaryDescription",
-        "insertedTimestamp",
-        "creditorInstitutionId",
-        "creditorInstitutionDescription",
-        "dateInserted"
+        RECORD_ID,
+        REVISION_ID,
+        FLOW_ID,
+        IUV,
+        IUR,
+        AMOUNT,
+        OUTCOME_CODE,
+        PAYMENT_OUTCOME_DATE,
+        IDSP,
+        FLOW_DATE_TIME,
+        PSP_CODE,
+        PSP_DESCRIPTION,
+        PSP_INTERMEDIARY_CODE,
+        PSP_INTERMEDIARY_DESCRIPTION,
+        INSERTED_TIMESTAMP,
+        CREDITOR_INSTITUTION_ID,
+        CREDITOR_INSTITUTION_DESCRIPTION,
+        DATE_INSERTED
     );
 
     public static final Set<String> REPORTED_PAYMENT_SORT_PROPERTIES = Set.of(
-        "recordId",
-        "revisionId",
-        "flowId",
-        "iuv",
-        "iur",
-        "amount",
-        "outcomeCode",
-        "paymentOutcomeDate",
-        "idsp",
-        "flowDateTime",
-        "pspCode",
-        "pspDescription",
-        "pspIntermediaryCode",
-        "pspIntermediaryDescription",
-        "insertedTimestamp",
-        "creditorInstitutionId",
-        "creditorInstitutionDescription",
-        "dateInserted",
-        "revisionNumber",
-        "totalFlowRevisions"
+        RECORD_ID,
+        REVISION_ID,
+        FLOW_ID,
+        IUV,
+        IUR,
+        AMOUNT,
+        OUTCOME_CODE,
+        PAYMENT_OUTCOME_DATE,
+        IDSP,
+        FLOW_DATE_TIME,
+        PSP_CODE,
+        PSP_DESCRIPTION,
+        PSP_INTERMEDIARY_CODE,
+        PSP_INTERMEDIARY_DESCRIPTION,
+        INSERTED_TIMESTAMP,
+        CREDITOR_INSTITUTION_ID,
+        CREDITOR_INSTITUTION_DESCRIPTION,
+        DATE_INSERTED,
+        REVISION_NUMBER,
+        TOTAL_FLOW_REVISIONS
     );
 
     private PaymentUtil() {
         // Utility class
+    }
+
+    public static void sortFlowRevisions(List<FdrFlussiRendicontazione> revisions) {
+        revisions.sort(
+            Comparator.comparing(
+                    FdrFlussiRendicontazione::getInsertedTimestamp,
+                    Comparator.nullsFirst(Comparator.naturalOrder())
+                )
+                .thenComparing(FdrFlussiRendicontazione::getId, Comparator.nullsFirst(Comparator.naturalOrder()))
+        );
+    }
+
+    public static Pageable defaultOperationalPageable(Pageable pageable) {
+        Sort sort = pageable.getSort().isSorted()
+            ? pageable.getSort()
+            : Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        return pageable.isPaged()
+            ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort)
+            : Pageable.unpaged(sort);
+    }
+
+    public static Page<FlowRevisionSummaryDTO> sortAndPaginateSummaries(
+        List<FlowRevisionSummaryDTO> summaries,
+        Pageable pageable
+    ) {
+        List<Sort.Order> orders = pageable.getSort().isSorted()
+            ? pageable.getSort().toList()
+            : List.of(Sort.Order.desc(INSERTED_TIMESTAMP), Sort.Order.desc(REVISION_ID));
+        summaries.sort((left, right) -> {
+            for (Sort.Order order : orders) {
+                int comparison = compareSummaryValues(left, right, order);
+                if (comparison != 0) {
+                    return comparison;
+                }
+            }
+            int flowComparison = compareStrings(left.getFlowId(), right.getFlowId(), Sort.Order.asc(FLOW_ID));
+            return flowComparison != 0
+                ? flowComparison
+                : compareNullable(left.getRevisionId(), right.getRevisionId(), Sort.Order.asc(REVISION_ID));
+        });
+
+        if (pageable.isUnpaged()) {
+            return new PageImpl<>(summaries, pageable, summaries.size());
+        }
+        if (pageable.getOffset() >= summaries.size()) {
+            return new PageImpl<>(List.of(), pageable, summaries.size());
+        }
+        int fromIndex = (int) pageable.getOffset();
+        int toIndex = Math.min(fromIndex + pageable.getPageSize(), summaries.size());
+        return new PageImpl<>(summaries.subList(fromIndex, toIndex), pageable, summaries.size());
+    }
+
+    public static Page<ReportedPaymentRowDTO> sortAndPaginateReportedPayments(
+        List<ReportedPaymentRowDTO> reportedPayments,
+        Pageable pageable
+    ) {
+        List<Sort.Order> orders = pageable.getSort().isSorted()
+            ? pageable.getSort().toList()
+            : List.of(Sort.Order.asc(RECORD_ID));
+        for (Sort.Order order : orders) {
+            if (!REPORTED_PAYMENT_SORT_PROPERTIES.contains(order.getProperty())) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unsupported payment sort property: " + order.getProperty()
+                );
+            }
+        }
+        reportedPayments.sort((left, right) -> {
+            for (Sort.Order order : orders) {
+                int comparison = compareReportedPaymentValues(left, right, order);
+                if (comparison != 0) {
+                    return comparison;
+                }
+            }
+            return 0;
+        });
+
+        if (pageable.isUnpaged()) {
+            return new PageImpl<>(reportedPayments, pageable, reportedPayments.size());
+        }
+        if (pageable.getOffset() >= reportedPayments.size()) {
+            return new PageImpl<>(List.of(), pageable, reportedPayments.size());
+        }
+        int fromIndex = (int) pageable.getOffset();
+        int toIndex = (int) Math.min((long) fromIndex + pageable.getPageSize(), reportedPayments.size());
+        return new PageImpl<>(reportedPayments.subList(fromIndex, toIndex), pageable, reportedPayments.size());
+    }
+
+    private static int compareSummaryValues(
+        FlowRevisionSummaryDTO left,
+        FlowRevisionSummaryDTO right,
+        Sort.Order order
+    ) {
+        String property = order.getProperty();
+        return switch (property) {
+            case REVISION_ID, "id" -> compareNullable(left.getRevisionId(), right.getRevisionId(), order);
+            case FLOW_ID -> compareStrings(left.getFlowId(), right.getFlowId(), order);
+            case INSERTED_TIMESTAMP -> compareNullable(left.getInsertedTimestamp(), right.getInsertedTimestamp(), order);
+            case FLOW_DATE_TIME -> compareNullable(left.getFlowDateTime(), right.getFlowDateTime(), order);
+            case SETTLEMENT_DATE -> compareNullable(left.getSettlementDate(), right.getSettlementDate(), order);
+            case PSP_CODE -> compareStrings(left.getPspCode(), right.getPspCode(), order);
+            case PSP_DESCRIPTION -> compareStrings(left.getPspDescription(), right.getPspDescription(), order);
+            case PSP_INTERMEDIARY_CODE -> compareStrings(left.getPspIntermediaryCode(), right.getPspIntermediaryCode(), order);
+            case PSP_INTERMEDIARY_DESCRIPTION -> compareStrings(
+                left.getPspIntermediaryDescription(),
+                right.getPspIntermediaryDescription(),
+                order
+            );
+            case PAID_AMOUNT, AMOUNT -> compareNullable(left.getPaidAmount(), right.getPaidAmount(), order);
+            case CREDITOR_INSTITUTION_ID -> compareStrings(left.getCreditorInstitutionId(), right.getCreditorInstitutionId(), order);
+            case CREDITOR_INSTITUTION_DESCRIPTION -> compareStrings(
+                left.getCreditorInstitutionDescription(),
+                right.getCreditorInstitutionDescription(),
+                order
+            );
+            case DATE_INSERTED -> compareNullable(left.getDateInserted(), right.getDateInserted(), order);
+            case PAYMENTS_COUNT -> compareNullable(left.getPaymentsCount(), right.getPaymentsCount(), order);
+            case REVISION_NUMBER -> compareNullable(left.getRevisionNumber(), right.getRevisionNumber(), order);
+            case TOTAL_FLOW_REVISIONS -> compareNullable(
+                left.getTotalFlowRevisions(),
+                right.getTotalFlowRevisions(),
+                order
+            );
+            default -> throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unsupported payment identifier flow sort property: " + property
+            );
+        };
+    }
+
+    private static int compareReportedPaymentValues(
+        ReportedPaymentRowDTO left,
+        ReportedPaymentRowDTO right,
+        Sort.Order order
+    ) {
+        return switch (order.getProperty()) {
+            case RECORD_ID -> compareNullable(left.getRecordId(), right.getRecordId(), order);
+            case REVISION_ID -> compareNullable(left.getRevisionId(), right.getRevisionId(), order);
+            case FLOW_ID -> compareStrings(left.getFlowId(), right.getFlowId(), order);
+            case IUV -> compareStrings(left.getIuv(), right.getIuv(), order);
+            case IUR -> compareStrings(left.getIur(), right.getIur(), order);
+            case AMOUNT -> compareNullable(left.getAmount(), right.getAmount(), order);
+            case OUTCOME_CODE -> compareNullable(left.getOutcomeCode(), right.getOutcomeCode(), order);
+            case PAYMENT_OUTCOME_DATE -> compareNullable(left.getPaymentOutcomeDate(), right.getPaymentOutcomeDate(), order);
+            case IDSP -> compareNullable(left.getIdsp(), right.getIdsp(), order);
+            case FLOW_DATE_TIME -> compareNullable(left.getFlowDateTime(), right.getFlowDateTime(), order);
+            case PSP_CODE -> compareStrings(left.getPspCode(), right.getPspCode(), order);
+            case PSP_DESCRIPTION -> compareStrings(left.getPspDescription(), right.getPspDescription(), order);
+            case PSP_INTERMEDIARY_CODE -> compareStrings(left.getPspIntermediaryCode(), right.getPspIntermediaryCode(), order);
+            case PSP_INTERMEDIARY_DESCRIPTION -> compareStrings(
+                left.getPspIntermediaryDescription(),
+                right.getPspIntermediaryDescription(),
+                order
+            );
+            case INSERTED_TIMESTAMP -> compareNullable(left.getInsertedTimestamp(), right.getInsertedTimestamp(), order);
+            case CREDITOR_INSTITUTION_ID -> compareStrings(left.getCreditorInstitutionId(), right.getCreditorInstitutionId(), order);
+            case CREDITOR_INSTITUTION_DESCRIPTION -> compareStrings(
+                left.getCreditorInstitutionDescription(),
+                right.getCreditorInstitutionDescription(),
+                order
+            );
+            case DATE_INSERTED -> compareNullable(left.getDateInserted(), right.getDateInserted(), order);
+            case REVISION_NUMBER -> compareNullable(left.getRevisionNumber(), right.getRevisionNumber(), order);
+            case TOTAL_FLOW_REVISIONS -> compareNullable(left.getTotalFlowRevisions(), right.getTotalFlowRevisions(), order);
+            default -> throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unsupported payment sort property: " + order.getProperty()
+            );
+        };
+    }
+
+    private static <T extends Comparable<? super T>> int compareNullable(T left, T right, Sort.Order order) {
+        if (left == null || right == null) {
+            if (left == right) {
+                return 0;
+            }
+            boolean nullsFirst = order.getNullHandling() == Sort.NullHandling.NULLS_FIRST;
+            return left == null == nullsFirst ? -1 : 1;
+        }
+        int comparison = left.compareTo(right);
+        return order.isAscending() ? comparison : -comparison;
+    }
+
+    private static int compareStrings(String left, String right, Sort.Order order) {
+        if (left == null || right == null) {
+            if (left == right) {
+                return 0;
+            }
+            boolean nullsFirst = order.getNullHandling() == Sort.NullHandling.NULLS_FIRST;
+            return left == null == nullsFirst ? -1 : 1;
+        }
+        int comparison = order.isIgnoreCase() ? left.compareToIgnoreCase(right) : left.compareTo(right);
+        return order.isAscending() ? comparison : -comparison;
     }
 
     public static String asString(Object value) {
@@ -195,7 +417,7 @@ public final class PaymentUtil {
         "idTransfer", "idTransfer",
         "typeTransfer", "isBollo",
         "iban", "ibanTransfer",
-        "amount", "amountTransfer",
+        AMOUNT, "amountTransfer",
         "paFiscalCode", "paTransfer"
     );
 
@@ -205,7 +427,7 @@ public final class PaymentUtil {
             case "typeTransfer" -> Boolean.TRUE.equals(row[11]) ? "bollo" : "sepa";
             case "isBollo" -> row[11];
             case "iban", "ibanTransfer" -> row[12];
-            case "amount", "amountTransfer" -> row[13];
+            case AMOUNT, "amountTransfer" -> row[13];
             case "paFiscalCode", "paTransfer" -> row[14];
             case "transferDateEvent", "dateEvent" -> row.length > 15 ? row[15] : null;
             default -> null;
@@ -216,7 +438,7 @@ public final class PaymentUtil {
         "tokenDateEvent", "tokenDateEvent",
         "psp", "psp",
         "ptPsp", "ptPsp",
-        "amount", "amount",
+        AMOUNT, AMOUNT,
         "paymentMethod", "paymentMethod",
         "paymentDate","paymentDate",
         "touchpoint", "touchpoint",
@@ -231,7 +453,7 @@ public final class PaymentUtil {
             case "paymentDate" -> toInstant(row[9]);
             case "psp" -> asString(row[13]);
             case "ptPsp" -> asString(row[15]);
-            case "amount" -> row[11] instanceof Number number ? number.doubleValue() : null;
+            case AMOUNT -> row[11] instanceof Number number ? number.doubleValue() : null;
             case "paymentMethod" -> asString(row[19]);
             case "touchpoint" -> asString(row[18]);
             case "pt-pa-description", "ptPaDesc" -> asString(row[22]);
@@ -301,7 +523,7 @@ public final class PaymentUtil {
 
     public static Object workflowSortValue(Object[] row, String property) {
         return switch (property) {
-            case "insertedtimestamp", "insertedTimestamp" -> row[0];
+            case "insertedtimestamp", INSERTED_TIMESTAMP -> row[0];
             case "nomeevento" -> row[1];
             case "reqResp", "sottotipoEvento" -> row[7];
             case "outcome" -> row[3];
@@ -342,26 +564,26 @@ public final class PaymentUtil {
     public  static  Pageable fdrConvertPageableToDBSearchFlows(Pageable pageable) {
         Sort sort = pageable.getSort();
         if (sort.isUnsorted()) {
-            sort = Sort.by(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("id"));
+            sort = Sort.by(Sort.Order.desc(INSERTED_TIMESTAMP), Sort.Order.desc("id"));
         } else {
             Sort mappedSort = Sort.unsorted();
             for (Sort.Order order : sort) {
                 String property = switch (order.getProperty()) {
-                    case "revisionId" -> "uniqueId";
-                    case "flowId" -> "idFlusso";
-                    case "flowDateTime" -> "dataOraFlusso";
-                    case "settlementDate" -> "dataRegolamento";
-                    case "pspCode" -> "apsp.codice";
-                    case "pspDescription" -> "apsp.description";
-                    case "pspIntermediaryCode" -> "aipsp.codice";
-                    case "pspIntermediaryDescription" -> "aipsp.description";
-                    case "paymentsCount" -> "numPagamenti";
-                    case "paidAmount" -> "sommaVersata";
-                    case "creditorInstitutionId" -> "ape.codice";
-                    case "creditorInstitutionDescription" -> "ape.description";
-                    case "revisionNumber" -> "insertedTimestamp";
-                    case "totalFlowRevisions" -> "idFlusso";
-                    case "insertedTimestamp", "dateInserted", "id" -> order.getProperty();
+                    case REVISION_ID -> "uniqueId";
+                    case FLOW_ID -> "idFlusso";
+                    case FLOW_DATE_TIME -> "dataOraFlusso";
+                    case SETTLEMENT_DATE -> "dataRegolamento";
+                    case PSP_CODE -> "apsp.codice";
+                    case PSP_DESCRIPTION -> "apsp.description";
+                    case PSP_INTERMEDIARY_CODE -> "aipsp.codice";
+                    case PSP_INTERMEDIARY_DESCRIPTION -> "aipsp.description";
+                    case PAYMENTS_COUNT -> "numPagamenti";
+                    case PAID_AMOUNT -> "sommaVersata";
+                    case CREDITOR_INSTITUTION_ID -> "ape.codice";
+                    case CREDITOR_INSTITUTION_DESCRIPTION -> "ape.description";
+                    case REVISION_NUMBER -> INSERTED_TIMESTAMP;
+                    case TOTAL_FLOW_REVISIONS -> "idFlusso";
+                    case INSERTED_TIMESTAMP, DATE_INSERTED, "id" -> order.getProperty();
                     default -> throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Unsupported flow sort property: " + order.getProperty()
@@ -372,7 +594,7 @@ public final class PaymentUtil {
                     mappedOrder = mappedOrder.ignoreCase();
                 }
                 mappedSort = mappedSort.and(Sort.by(mappedOrder));
-                if ("revisionNumber".equals(order.getProperty())) {
+                if (REVISION_NUMBER.equals(order.getProperty())) {
                     mappedSort = mappedSort.and(Sort.by(new Sort.Order(order.getDirection(), "id")));
                 }
             }
@@ -386,27 +608,27 @@ public final class PaymentUtil {
     public static Pageable fdrConvertPageableToDBSearchFlowsByPaymentIdentifier(Pageable pageable) {
         Sort sort = pageable.getSort();
         if (sort.isUnsorted()) {
-            sort = Sort.by(Sort.Order.desc("insertedTimestamp"), Sort.Order.desc("id"));
+            sort = Sort.by(Sort.Order.desc(INSERTED_TIMESTAMP), Sort.Order.desc("id"));
         } else {
             Sort mappedSort = Sort.unsorted();
             for (Sort.Order order : sort) {
                 String property = switch (order.getProperty()) {
-                    case "revisionId" -> "uniqueId";
-                    case "flowId" -> "idFlusso";
-                    case "flowDateTime" -> "dataOraFlusso";
-                    case "iuv" -> "iuv";
-                    case "iur" -> "iur";
-                    case "amount" -> "importo";
-                    case "pspCode" -> "apsp.codice";
-                    case "pspDescription" -> "apsp.description";
-                    case "pspIntermediaryCode" -> "aipsp.codice";
-                    case "pspIntermediaryDescription" -> "aipsp.description";
-                    case "paidAmount" -> "importo";
-                    case "paymentsCount" -> "flowRevision.numPagamenti";
-                    case "creditorInstitutionId" -> "ape.codice";
-                    case "creditorInstitutionDescription" -> "ape.description";
-                    case "revisionNumber" -> "dataOraFlusso";
-                    case "insertedTimestamp", "dateInserted", "id" -> order.getProperty();
+                    case REVISION_ID -> "uniqueId";
+                    case FLOW_ID -> "idFlusso";
+                    case FLOW_DATE_TIME -> "dataOraFlusso";
+                    case IUV -> IUV;
+                    case IUR -> IUR;
+                    case AMOUNT -> "importo";
+                    case PSP_CODE -> "apsp.codice";
+                    case PSP_DESCRIPTION -> "apsp.description";
+                    case PSP_INTERMEDIARY_CODE -> "aipsp.codice";
+                    case PSP_INTERMEDIARY_DESCRIPTION -> "aipsp.description";
+                    case PAID_AMOUNT -> "importo";
+                    case PAYMENTS_COUNT -> "flowRevision.numPagamenti";
+                    case CREDITOR_INSTITUTION_ID -> "ape.codice";
+                    case CREDITOR_INSTITUTION_DESCRIPTION -> "ape.description";
+                    case REVISION_NUMBER -> FLOW_DATE_TIME;
+                    case INSERTED_TIMESTAMP, DATE_INSERTED, "id" -> order.getProperty();
                     default -> throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Unsupported payment identifier flow sort property: " + order.getProperty()
@@ -417,7 +639,7 @@ public final class PaymentUtil {
                     mappedOrder = mappedOrder.ignoreCase();
                 }
                 mappedSort = mappedSort.and(Sort.by(mappedOrder));
-                if ("revisionNumber".equals(order.getProperty())) {
+                if (REVISION_NUMBER.equals(order.getProperty())) {
                     mappedSort = mappedSort.and(Sort.by(new Sort.Order(order.getDirection(), "id")));
                 }
             }
@@ -436,23 +658,23 @@ public final class PaymentUtil {
             Sort mappedSort = Sort.unsorted();
             for (Sort.Order order : sort) {
                 String property = switch (order.getProperty()) {
-                    case "recordId" -> "id";
-                    case "revisionId" -> "uniqueId";
-                    case "flowId" -> "idFlusso";
-                    case "iuv", "iur" -> order.getProperty();
-                    case "amount" -> "importo";
-                    case "outcomeCode" -> "codEsito";
-                    case "paymentOutcomeDate" -> "dataEsitoSingoloPagamento";
-                    case "idsp" -> "idsp";
-                    case "flowDateTime" -> "dataOraFlusso";
-                    case "pspCode" -> "apsp.codice";
-                    case "pspDescription" -> "apsp.description";
-                    case "pspIntermediaryCode" -> "aipsp.codice";
-                    case "pspIntermediaryDescription" -> "aipsp.description";
-                    case "insertedTimestamp" -> "insertedTimestamp";
-                    case "creditorInstitutionId" -> "ape.codice";
-                    case "creditorInstitutionDescription" -> "ape.description";
-                    case "dateInserted" -> "dateInserted";
+                    case RECORD_ID -> "id";
+                    case REVISION_ID -> "uniqueId";
+                    case FLOW_ID -> "idFlusso";
+                    case IUV, IUR -> order.getProperty();
+                    case AMOUNT -> "importo";
+                    case OUTCOME_CODE -> "codEsito";
+                    case PAYMENT_OUTCOME_DATE -> "dataEsitoSingoloPagamento";
+                    case IDSP -> IDSP;
+                    case FLOW_DATE_TIME -> "dataOraFlusso";
+                    case PSP_CODE -> "apsp.codice";
+                    case PSP_DESCRIPTION -> "apsp.description";
+                    case PSP_INTERMEDIARY_CODE -> "aipsp.codice";
+                    case PSP_INTERMEDIARY_DESCRIPTION -> "aipsp.description";
+                    case INSERTED_TIMESTAMP -> INSERTED_TIMESTAMP;
+                    case CREDITOR_INSTITUTION_ID -> "ape.codice";
+                    case CREDITOR_INSTITUTION_DESCRIPTION -> "ape.description";
+                    case DATE_INSERTED -> DATE_INSERTED;
                     default -> throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Unsupported payment sort property: " + order.getProperty()
